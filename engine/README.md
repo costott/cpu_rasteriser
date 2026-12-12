@@ -175,6 +175,8 @@ cargo run --release -p engine --example bloom
 - `render_passes`: multipass rendering. Clouds and a lit teapot are composited into an offscreen render target, then run through a swappable post-processing pass (press Space to cycle effects).
 - `bloom`: SIMD multipass bloom. Renders a glass teapot, extracts its bright areas, applies a Gaussian blur, and composites the blurred result back onto the scene.
 
+For a larger showcase built on the engine, see [SILICON 01: FIRST LIGHT](https://github.com/costott/silicon_01), a trailer-style short in its own repository.
+
 ## Relationship to `cpu_rasteriser`
 
 The engine is a thin layer over the renderer. `cpu_rasteriser` knows nothing of windows, cameras, models, or files: it renders draw calls into render targets. Keeping those concepts in `engine` leaves `cpu_rasteriser` usable on its own as a standalone software graphics library, while apps built on the engine still write their shaders and pipelines against its API directly.
