@@ -133,7 +133,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Vec3::ZERO,
         Vec3::new(0.0, 1.0, 0.0),
         Projection::Perspective(PerspectiveProjection::new(
-            70.0_f32.to_radians(),
+            Angle::from_degrees(70.0),
             16.0 / 9.0,
             0.1,
             100.0,
@@ -143,7 +143,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cube = Model::new(
         vec![Mesh::cube(Colour::new(1.0, 0.5, 0.0, 1.0), None)],
         Vec::new(),
-        ModelTransform::new(Vec3::ZERO, Vec3::ZERO, Vec3::ONE),
+        ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE),
     )?;
     let pipeline = Pipeline::new(ColourVertexShader, ColourFragmentShader);
 

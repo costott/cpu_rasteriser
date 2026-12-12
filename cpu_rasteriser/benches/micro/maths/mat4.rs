@@ -17,7 +17,10 @@ use crate::maths::{maths_group, vec3s, vec4s};
 pub(super) fn benchmark_mat4(c: &mut Criterion) {
     let mut group = maths_group(c);
 
-    let fixed = black_box(Mat4::perspective(1.0, 16.0 / 9.0, 0.1, 100.0) * Mat4::rotate_y(0.3));
+    let fixed = black_box(
+        Mat4::perspective(Angle::from_radians(1.0), 16.0 / 9.0, 0.1, 100.0)
+            * Mat4::rotate_y(Angle::from_radians(0.3)),
+    );
     let matrices = matrices();
 
     bench_map(&mut group, "mat4_mul_vec4", Variant::Only, &vec4s(0), |v| {
@@ -50,8 +53,16 @@ pub(super) fn benchmark_mat4(c: &mut Criterion) {
         m.inverse()
     });
 
-    let angles: Vec<f32> = (0..BATCH).map(|i| unit(i) * TAU).collect();
-    let rotations: Vec<Vec3> = vec3s(2).into_iter().map(|v| v * TAU).collect();
+    let angles: Vec<Angle> = (0..BATCH).map(angle).collect();
+    let rotations: Vec<EulerAngles> = vec3s(2)
+        .into_iter()
+        .map(|v| v * TAU)
+        .map(|v| EulerAngles {
+            x: Angle::from_radians(v.x),
+            y: Angle::from_radians(v.y),
+            z: Angle::from_radians(v.z),
+        })
+        .collect();
     let eyes: Vec<Vec3> = vec3s(3).into_iter().map(|v| v * 10.0).collect();
     let targets = vec3s(4);
     let perspectives: Vec<[f32; 4]> = (0..BATCH)
@@ -94,10 +105,10 @@ pub(super) fn benchmark_mat4(c: &mut Criterion) {
     );
     bench_map(
         &mut group,
-        "mat4_rotate_vec",
+        "mat4_rotate_euler",
         Variant::Only,
         &rotations,
-        Mat4::rotate_vec,
+        Mat4::rotate_euler,
     );
     bench_zip(
         &mut group,
@@ -112,7 +123,7 @@ pub(super) fn benchmark_mat4(c: &mut Criterion) {
         "mat4_perspective",
         Variant::Only,
         &perspectives,
-        |[fov, aspect, near, far]| Mat4::perspective(fov, aspect, near, far),
+        |[fov, aspect, near, far]| Mat4::perspective(Angle::from_radians(fov), aspect, near, far),
     );
     bench_map(
         &mut group,
@@ -136,8 +147,13 @@ fn matrices() -> Vec<Mat4> {
                 unit(4 * i) * 10.0,
                 unit(4 * i + 1) * 10.0,
                 unit(4 * i + 2) * 10.0,
-            ) * Mat4::rotate_x(unit(4 * i + 3) * TAU)
-                * Mat4::rotate_y(unit(4 * i + 2) * TAU)
+            ) * Mat4::rotate_x(angle(4 * i + 3))
+                * Mat4::rotate_y(angle(4 * i + 2))
         })
         .collect()
+}
+
+/// Returns the `i`th benchmark angle, less than one turn.
+fn angle(i: usize) -> Angle {
+    Angle::from_radians(unit(i) * TAU)
 }

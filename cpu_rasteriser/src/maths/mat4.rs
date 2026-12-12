@@ -1,6 +1,6 @@
 use std::ops::{Add, Mul, Sub};
 
-use crate::maths::{Vec3, Vec4};
+use crate::maths::{Angle, EulerAngles, Vec3, Vec4};
 
 /// A 4×4 `f32` matrix for affine and projective transforms.
 ///
@@ -12,7 +12,7 @@ use crate::maths::{Vec3, Vec4};
 /// - **Column vectors:** a matrix transforms a vector as `m * v`. A product `a * b` applies `b`
 ///   first, so a model-view-projection matrix is `projection * view * model`.
 /// - **Handedness:** right-handed. Rotations by a positive angle are counter-clockwise when
-///   looking from the positive end of the axis towards the origin. Angles are in radians.
+///   looking from the positive end of the axis towards the origin. Angles are [`Angle`]s.
 /// - **View and projection:** [`Mat4::look_at`] builds a view space looking down −z, and
 ///   [`Mat4::perspective`] and [`Mat4::orthographic`] are OpenGL-style: they map view space to
 ///   clip space whose z, after the divide by w, lies in `-1..=1` from the near plane to the far
@@ -309,7 +309,7 @@ impl Mat4 {
         }
     }
 
-    /// Returns a matrix that rotates by `angle` radians about the x axis.
+    /// Returns a matrix that rotates by `angle` about the x axis.
     ///
     /// A positive angle turns +y towards +z (counter-clockwise looking from +x towards the
     /// origin).
@@ -319,16 +319,14 @@ impl Mat4 {
     /// Tipping a model forwards:
     ///
     /// ```
-    /// use std::f32::consts::FRAC_PI_2;
-    ///
     /// use cpu_rasteriser::prelude::*;
     ///
-    /// let rotated = Mat4::rotate_x(FRAC_PI_2) * Vec4::new(0.0, 1.0, 0.0, 1.0);
+    /// let rotated = Mat4::rotate_x(Angle::from_degrees(90.0)) * Vec4::new(0.0, 1.0, 0.0, 1.0);
     ///
     /// assert!(rotated.y.abs() < 1e-6);
     /// assert!((rotated.z - 1.0).abs() < 1e-6);
     /// ```
-    pub fn rotate_x(angle: f32) -> Self {
+    pub fn rotate_x(angle: Angle) -> Self {
         let cos = angle.cos();
         let sin = angle.sin();
         Self {
@@ -341,7 +339,7 @@ impl Mat4 {
         }
     }
 
-    /// Returns a matrix that rotates by `angle` radians about the y axis.
+    /// Returns a matrix that rotates by `angle` about the y axis.
     ///
     /// A positive angle turns +z towards +x (counter-clockwise looking from +y towards the
     /// origin).
@@ -351,16 +349,14 @@ impl Mat4 {
     /// Turning a model to face right:
     ///
     /// ```
-    /// use std::f32::consts::FRAC_PI_2;
-    ///
     /// use cpu_rasteriser::prelude::*;
     ///
-    /// let rotated = Mat4::rotate_y(FRAC_PI_2) * Vec4::new(0.0, 0.0, 1.0, 1.0);
+    /// let rotated = Mat4::rotate_y(Angle::from_degrees(90.0)) * Vec4::new(0.0, 0.0, 1.0, 1.0);
     ///
     /// assert!((rotated.x - 1.0).abs() < 1e-6);
     /// assert!(rotated.z.abs() < 1e-6);
     /// ```
-    pub fn rotate_y(angle: f32) -> Self {
+    pub fn rotate_y(angle: Angle) -> Self {
         let cos = angle.cos();
         let sin = angle.sin();
         Self {
@@ -373,7 +369,7 @@ impl Mat4 {
         }
     }
 
-    /// Returns a matrix that rotates by `angle` radians about the z axis.
+    /// Returns a matrix that rotates by `angle` about the z axis.
     ///
     /// A positive angle turns +x towards +y (counter-clockwise looking from +z towards the
     /// origin).
@@ -383,16 +379,14 @@ impl Mat4 {
     /// Rolling a model on its side:
     ///
     /// ```
-    /// use std::f32::consts::FRAC_PI_2;
-    ///
     /// use cpu_rasteriser::prelude::*;
     ///
-    /// let rotated = Mat4::rotate_z(FRAC_PI_2) * Vec4::new(1.0, 0.0, 0.0, 1.0);
+    /// let rotated = Mat4::rotate_z(Angle::from_degrees(90.0)) * Vec4::new(1.0, 0.0, 0.0, 1.0);
     ///
     /// assert!(rotated.x.abs() < 1e-6);
     /// assert!((rotated.y - 1.0).abs() < 1e-6);
     /// ```
-    pub fn rotate_z(angle: f32) -> Self {
+    pub fn rotate_z(angle: Angle) -> Self {
         let cos = angle.cos();
         let sin = angle.sin();
         Self {
@@ -405,23 +399,25 @@ impl Mat4 {
         }
     }
 
-    /// Returns a matrix that rotates by the Euler angles in `rotation`, in radians.
+    /// Returns a matrix that rotates by the Euler angles in `rotation`.
     ///
-    /// The rotations are about the fixed x, y, and z axes, applied in that order: the result is
-    /// `rotate_z(rotation.z) * rotate_y(rotation.y) * rotate_x(rotation.x)`.
+    /// The result is `rotate_z(rotation.z) * rotate_y(rotation.y) * rotate_x(rotation.x)`.
     ///
     /// # Examples
     ///
     /// Orienting a model from per-axis angles:
     ///
     /// ```
-    /// use std::f32::consts::FRAC_PI_2;
-    ///
     /// use cpu_rasteriser::prelude::*;
     ///
-    /// let rotation = Vec3::new(0.0, FRAC_PI_2, FRAC_PI_2);
-    /// let combined = Mat4::rotate_vec(rotation);
-    /// let explicit = Mat4::rotate_z(FRAC_PI_2) * Mat4::rotate_y(FRAC_PI_2);
+    /// let quarter = Angle::from_degrees(90.0);
+    /// let rotation = EulerAngles {
+    ///     x: Angle::ZERO,
+    ///     y: quarter,
+    ///     z: quarter,
+    /// };
+    /// let combined = Mat4::rotate_euler(rotation);
+    /// let explicit = Mat4::rotate_z(quarter) * Mat4::rotate_y(quarter);
     /// assert_eq!(combined, explicit);
     ///
     /// // +z turns to +x about y, then +x turns to +y about z.
@@ -429,7 +425,7 @@ impl Mat4 {
     /// assert!((forward.y - 1.0).abs() < 1e-6);
     /// assert!(forward.x.abs() < 1e-6 && forward.z.abs() < 1e-6);
     /// ```
-    pub fn rotate_vec(rotation: Vec3) -> Self {
+    pub fn rotate_euler(rotation: EulerAngles) -> Self {
         let rx = Self::rotate_x(rotation.x);
         let ry = Self::rotate_y(rotation.y);
         let rz = Self::rotate_z(rotation.z);
@@ -477,25 +473,23 @@ impl Mat4 {
 
     /// Returns an OpenGL-style perspective projection matrix.
     ///
-    /// `fov_y` is the vertical field of view in radians, `aspect` is width divided by height, and
-    /// `near` and `far` are the positive distances to the clip planes along the view direction.
+    /// `fov_y` is the vertical field of view, `aspect` is width divided by height, and `near` and
+    /// `far` are the positive distances to the clip planes along the view direction.
     ///
     /// It maps the view frustum of a right-handed view space looking down −z (as built by
     /// [`Mat4::look_at`]) to clip space, with `w = -z`. After the divide by w, visible points lie
     /// in `-1..=1` on each axis; z is −1 on the near plane and 1 on the far plane. See
     /// [`VertexShader`](crate::VertexShader) for how the pipeline uses clip space.
     ///
-    /// Parameters with `near == far`, `near == 0`, `fov_y == 0`, or `aspect == 0` give non-finite
+    /// Parameters with `near == far`, `near == 0`, a zero `fov_y`, or `aspect == 0` give non-finite
     /// elements; they are not checked.
     ///
     /// # Examples
     ///
     /// ```
-    /// use std::f32::consts::FRAC_PI_2;
-    ///
     /// use cpu_rasteriser::prelude::*;
     ///
-    /// let projection = Mat4::perspective(FRAC_PI_2, 16.0 / 9.0, 1.0, 10.0);
+    /// let projection = Mat4::perspective(Angle::from_degrees(90.0), 16.0 / 9.0, 1.0, 10.0);
     ///
     /// let near = (projection * Vec4::new(0.0, 0.0, -1.0, 1.0)).homogenize_to_vec3();
     /// let far = (projection * Vec4::new(0.0, 0.0, -10.0, 1.0)).homogenize_to_vec3();
@@ -503,7 +497,7 @@ impl Mat4 {
     /// assert!((near.z + 1.0).abs() < 1e-6);
     /// assert!((far.z - 1.0).abs() < 1e-6);
     /// ```
-    pub fn perspective(fov_y: f32, aspect: f32, near: f32, far: f32) -> Self {
+    pub fn perspective(fov_y: Angle, aspect: f32, near: f32, far: f32) -> Self {
         let top = near * (fov_y / 2.0).tan();
         let bottom = -top;
 
@@ -667,8 +661,9 @@ impl Mat4 {
     /// let column_major = Mat4::translation(1.0, 2.0, 3.0).transpose();
     /// assert_eq!(column_major.data[3], [1.0, 2.0, 3.0, 1.0]);
     ///
-    /// let rotation = Mat4::rotate_y(0.5);
-    /// assert_eq!(rotation.transpose(), Mat4::rotate_y(-0.5));
+    /// let angle = Angle::from_radians(0.5);
+    /// let rotation = Mat4::rotate_y(angle);
+    /// assert_eq!(rotation.transpose(), Mat4::rotate_y(-angle));
     /// ```
     #[expect(
         clippy::needless_range_loop,
@@ -767,8 +762,6 @@ impl Mul<Vec4> for Mat4 {
 
 #[cfg(test)]
 mod tests {
-    use std::f32::consts::FRAC_PI_2;
-
     use super::*;
 
     const EPSILON: f32 = 1e-6;
@@ -883,7 +876,7 @@ mod tests {
     fn rotate_x_by_90_degrees() {
         let v = Vec4::new(0.0, 1.0, 0.0, 1.0);
 
-        let rotated = Mat4::rotate_x(FRAC_PI_2) * v;
+        let rotated = Mat4::rotate_x(Angle::from_degrees(90.0)) * v;
 
         assert_vec4_approx_eq(rotated, Vec4::new(0.0, 0.0, 1.0, 1.0));
     }
@@ -892,7 +885,7 @@ mod tests {
     fn rotate_y_by_90_degrees() {
         let v = Vec4::new(0.0, 0.0, 1.0, 1.0);
 
-        let rotated = Mat4::rotate_y(FRAC_PI_2) * v;
+        let rotated = Mat4::rotate_y(Angle::from_degrees(90.0)) * v;
 
         assert_vec4_approx_eq(rotated, Vec4::new(1.0, 0.0, 0.0, 1.0));
     }
@@ -901,7 +894,7 @@ mod tests {
     fn rotate_z_by_90_degrees() {
         let v = Vec4::new(1.0, 0.0, 0.0, 1.0);
 
-        let rotated = Mat4::rotate_z(FRAC_PI_2) * v;
+        let rotated = Mat4::rotate_z(Angle::from_degrees(90.0)) * v;
 
         assert_vec4_approx_eq(rotated, Vec4::new(0.0, 1.0, 0.0, 1.0));
     }

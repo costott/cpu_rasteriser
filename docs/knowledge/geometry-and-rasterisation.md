@@ -8,6 +8,7 @@ sources:
   - cpu_rasteriser/src/graphics/circle.rs
   - cpu_rasteriser/src/graphics/line.rs
   - cpu_rasteriser/src/viewport.rs
+  - cpu_rasteriser/src/maths/angle.rs
   - cpu_rasteriser/src/maths/mat4.rs
   - cpu_rasteriser/src/maths/vec2.rs
   - cpu_rasteriser/src/maths/vec3.rs
@@ -15,7 +16,7 @@ sources:
   - cpu_rasteriser/src/colour.rs
   - cpu_rasteriser/src/renderer.rs
   - cpu_rasteriser/src/depthbuffer.rs
-verified: ffed0e7
+verified: 7572bb0
 ---
 
 # Geometry processing and rasterisation
@@ -23,6 +24,7 @@ verified: ffed0e7
 ## Coordinate conventions
 
 - **Matrices:** `Mat4` is stored row-major and multiplies column vectors (`M * v`). `Mat4::perspective` and `orthographic` are OpenGL-style. The view space is right-handed, looking down −z. Clip-space z maps to NDC z in [−1, 1].
+- **Angles:** every angle in the public API, `engine`'s included, is an `Angle` or `EulerAngles`, never a bare `f32`.
 - **Vertex types:** `ClipVertex` is the output of the vertex shader (`Vec4` clip position and varyings). `RasterVertex` is screen space: `position` in pixels, `depth`, `inv_w`, and the varyings pre-divided by w.
 - **Viewport mapping** (`GeometryProcessor::clip_to_screen`): `x = vp.x + (ndc.x + 1)/2 · vp.width`, and `y = vp.y + (1 − ndc.y)/2 · vp.height`. Screen y points down.
 - **Depth:** the value stored is NDC z. The depth test passes when `fragment.depth < stored` (scalar `>=` rejects; SIMD uses `simd_lt`). Depth buffers start at 1.0, so clear depth with `LoadOp::Clear(1.0)`.

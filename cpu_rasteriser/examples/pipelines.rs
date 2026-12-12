@@ -85,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let greyscale_pipeline = Pipeline::new(BasicVertexShader, GreyscaleFragmentShader)
         .with_culling_mode(CullingMode::None);
 
-    let eye = Vec3::new(0.0, 0.0, 1.0);
+    let eye = Vec3::new(0.0, 0.0, 1.62);
     let look_at = Vec3::new(0.0, 0.0, 0.0);
     let up = Vec3::new(0.0, 1.0, 0.0);
 
@@ -118,7 +118,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let simple_vertex_uniforms = VertexUniforms {
             model_matrix: Mat4::translation(1.0, 0.0, 0.0),
             view_matrix: Mat4::look_at(eye, look_at, up),
-            projection_matrix: Mat4::perspective(90.0, WIDTH as f32 / HEIGHT as f32, 0.01, 50.0),
+            projection_matrix: Mat4::perspective(
+                Angle::from_degrees(90.0),
+                WIDTH as f32 / HEIGHT as f32,
+                0.01,
+                50.0,
+            ),
         };
 
         frame.draw(
@@ -135,7 +140,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let greyscale_vertex_uniforms = VertexUniforms {
             model_matrix: Mat4::translation(-1.0, 0.0, 0.0),
             view_matrix: Mat4::look_at(eye, look_at, up),
-            projection_matrix: Mat4::perspective(90.0, WIDTH as f32 / HEIGHT as f32, 0.01, 50.0),
+            projection_matrix: Mat4::perspective(
+                Angle::from_degrees(90.0),
+                WIDTH as f32 / HEIGHT as f32,
+                0.01,
+                50.0,
+            ),
         };
 
         frame.draw(

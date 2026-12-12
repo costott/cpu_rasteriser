@@ -2,8 +2,8 @@
 //!
 //! A [`Camera`] gives the view and projection matrices a vertex shader needs to take world-space
 //! positions to clip space. It builds them with [`Mat4::look_at`], [`Mat4::perspective`], and
-//! [`Mat4::orthographic`], which define the view-space and projection conventions. Angles are in
-//! radians.
+//! [`Mat4::orthographic`], which define the view-space and projection conventions. Angles are
+//! [`Angle`]s.
 //!
 //! [`OrbitControls`] and [`FirstPersonControls`] update a camera from [`AppEvent`]s.
 
@@ -25,8 +25,6 @@ use crate::input::{CameraControlInput, InputKey, InputState};
 /// point the camera looks at lands in the centre of the screen:
 ///
 /// ```
-/// use std::f32::consts::FRAC_PI_3;
-///
 /// use cpu_rasteriser::prelude::*;
 /// use engine::prelude::*;
 ///
@@ -34,7 +32,12 @@ use crate::input::{CameraControlInput, InputKey, InputState};
 ///     Vec3::new(0.0, 2.0, 5.0),
 ///     Vec3::ZERO,
 ///     Vec3::new(0.0, 1.0, 0.0),
-///     Projection::Perspective(PerspectiveProjection::new(FRAC_PI_3, 16.0 / 9.0, 0.1, 100.0)),
+///     Projection::Perspective(PerspectiveProjection::new(
+///         Angle::from_degrees(60.0),
+///         16.0 / 9.0,
+///         0.1,
+///         100.0,
+///     )),
 /// );
 ///
 /// let view_projection = camera.projection_matrix() * camera.view_matrix();
@@ -80,7 +83,8 @@ impl Camera {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let projection = Projection::Perspective(PerspectiveProjection::new(1.0, 1.0, 0.1, 10.0));
+    /// let fov = Angle::from_degrees(60.0);
+    /// let projection = Projection::Perspective(PerspectiveProjection::new(fov, 1.0, 0.1, 10.0));
     /// let camera = Camera::new(
     ///     Vec3::new(3.0, 0.0, 0.0),
     ///     Vec3::ZERO,
@@ -174,9 +178,10 @@ impl Projection {
     /// # Examples
     ///
     /// ```
+    /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let perspective = PerspectiveProjection::new(1.0, 1.5, 1.0, 100.0);
+    /// let perspective = PerspectiveProjection::new(Angle::from_degrees(60.0), 1.5, 1.0, 100.0);
     /// let orthographic = OrthographicProjection::new(-1.0, 1.0, -1.0, 1.0, 1.0, 100.0);
     ///
     /// assert_eq!(Projection::Perspective(perspective).matrix(), perspective.matrix());
@@ -276,7 +281,7 @@ impl OrthographicProjection {
 
 /// A perspective projection of a symmetric view frustum.
 ///
-/// `fov` is the vertical field of view in radians, and `aspect_ratio` the viewport's width
+/// `fov` is the vertical field of view, and `aspect_ratio` the viewport's width
 /// divided by its height, which sets the horizontal field of view. `near` and `far` are the
 /// distances to the clipping planes along −z, with `0 < near < far`. Nothing is checked: values
 /// outside these ranges give a matrix with infinite, NaN, or inverted entries.
@@ -284,12 +289,10 @@ impl OrthographicProjection {
 /// # Examples
 ///
 /// ```
-/// use std::f32::consts::FRAC_PI_2;
-///
 /// use cpu_rasteriser::prelude::*;
 /// use engine::prelude::*;
 ///
-/// let perspective = PerspectiveProjection::new(FRAC_PI_2, 2.0, 1.0, 100.0);
+/// let perspective = PerspectiveProjection::new(Angle::from_degrees(90.0), 2.0, 1.0, 100.0);
 ///
 /// // With a 90° vertical field of view, the top edge of the near plane is 1 unit up.
 /// let top = (perspective.matrix() * Vec4::new(0.0, 1.0, -1.0, 1.0)).homogenize_to_vec3();
@@ -297,8 +300,8 @@ impl OrthographicProjection {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PerspectiveProjection {
-    /// The vertical field of view, in radians.
-    pub fov: f32,
+    /// The vertical field of view.
+    pub fov: Angle,
     /// The viewport's width divided by its height.
     pub aspect_ratio: f32,
     /// The distance from the camera to the near plane.
@@ -307,22 +310,22 @@ pub struct PerspectiveProjection {
     pub far: f32,
 }
 impl PerspectiveProjection {
-    /// Creates a perspective projection with the vertical field of view `fov`, in radians.
+    /// Creates a perspective projection with the vertical field of view `fov`.
     ///
     /// # Examples
     ///
     /// ```
-    /// use std::f32::consts::FRAC_PI_3;
-    ///
+    /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let perspective = PerspectiveProjection::new(FRAC_PI_3, 16.0 / 9.0, 0.1, 100.0);
+    /// let fov = Angle::from_degrees(60.0);
+    /// let perspective = PerspectiveProjection::new(fov, 16.0 / 9.0, 0.1, 100.0);
     ///
-    /// assert_eq!(perspective.fov, FRAC_PI_3);
+    /// assert_eq!(perspective.fov, fov);
     /// assert_eq!(perspective.aspect_ratio, 16.0 / 9.0);
     /// assert_eq!((perspective.near, perspective.far), (0.1, 100.0));
     /// ```
-    pub fn new(fov: f32, aspect_ratio: f32, near: f32, far: f32) -> Self {
+    pub fn new(fov: Angle, aspect_ratio: f32, near: f32, far: f32) -> Self {
         Self {
             fov,
             aspect_ratio,
@@ -339,7 +342,7 @@ impl PerspectiveProjection {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let perspective = PerspectiveProjection::new(1.0, 1.5, 1.0, 100.0);
+    /// let perspective = PerspectiveProjection::new(Angle::from_degrees(60.0), 1.5, 1.0, 100.0);
     ///
     /// // Points on the near and far planes' axis map to NDC z = -1 and 1.
     /// let near = (perspective.matrix() * Vec4::new(0.0, 0.0, -1.0, 1.0)).homogenize_to_vec3();
@@ -371,7 +374,8 @@ impl PerspectiveProjection {
 /// use cpu_rasteriser::prelude::*;
 /// use engine::prelude::*;
 ///
-/// let projection = Projection::Perspective(PerspectiveProjection::new(1.0, 1.0, 0.1, 100.0));
+/// let fov = Angle::from_degrees(60.0);
+/// let projection = Projection::Perspective(PerspectiveProjection::new(fov, 1.0, 0.1, 100.0));
 /// let mut camera = Camera::new(
 ///     Vec3::new(2.0, 1.0, 2.0),
 ///     Vec3::ZERO,
@@ -391,13 +395,14 @@ impl PerspectiveProjection {
 /// let azimuth = controls.azimuth;
 /// controls.update_from_events(&mut camera, 0.5);
 ///
-/// assert_eq!(controls.azimuth, azimuth + 0.5);
+/// assert_eq!(controls.azimuth, azimuth + Angle::from_radians(0.5));
 /// assert_eq!(controls.radius, 2.5);
 /// assert!((camera.eye.length() - 2.5).abs() < 1e-5);
 ///
 /// // D is still held, but the scroll was consumed by the previous update.
 /// controls.update_from_events(&mut camera, 0.5);
-/// assert!((controls.azimuth - (azimuth + 1.0)).abs() < 1e-6);
+/// let turned = controls.azimuth - azimuth;
+/// assert!((turned.radians() - 1.0).abs() < 1e-6);
 /// assert_eq!(controls.radius, 2.5);
 /// ```
 ///
@@ -411,14 +416,15 @@ impl PerspectiveProjection {
 pub struct OrbitControls {
     /// The eye's distance from the origin.
     pub radius: f32,
-    /// The eye's angle around the y axis, in radians, from +z towards +x.
-    pub azimuth: f32,
-    /// The eye's angle above the xz plane, in radians.
-    pub elevation: f32,
+    /// The eye's angle around the y axis, from +z towards +x.
+    pub azimuth: Angle,
+    /// The eye's angle above the xz plane.
+    pub elevation: Angle,
     input_state: InputState,
 }
 impl OrbitControls {
-    const SPEED: f32 = 1.0;
+    /// The angle turned per second.
+    const SPEED: Angle = Angle::from_radians(1.0);
     const ZOOM_SPEED: f32 = 0.5;
 
     /// Creates a controller for the camera's current eye position, with no input held.
@@ -439,8 +445,8 @@ impl OrbitControls {
     pub fn new(camera: &Camera) -> Self {
         Self {
             radius: camera.eye.length(),
-            azimuth: camera.eye.z.atan2(camera.eye.x),
-            elevation: (camera.eye.y / camera.eye.length()).asin(),
+            azimuth: Angle::from_radians(camera.eye.z.atan2(camera.eye.x)),
+            elevation: Angle::from_radians((camera.eye.y / camera.eye.length()).asin()),
             input_state: InputState::default(),
         }
     }
@@ -482,12 +488,11 @@ impl OrbitControls {
     /// # Examples
     ///
     /// ```
-    /// use std::f32::consts::FRAC_PI_2;
-    ///
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let projection = Projection::Perspective(PerspectiveProjection::new(1.0, 1.0, 0.1, 100.0));
+    /// let fov = Angle::from_degrees(60.0);
+    /// let projection = Projection::Perspective(PerspectiveProjection::new(fov, 1.0, 0.1, 100.0));
     /// let mut camera = Camera::new(
     ///     Vec3::new(2.0, 1.0, 2.0),
     ///     Vec3::ZERO,
@@ -497,8 +502,8 @@ impl OrbitControls {
     /// let mut controls = OrbitControls::new(&camera);
     ///
     /// controls.radius = 2.0;
-    /// controls.azimuth = FRAC_PI_2;
-    /// controls.elevation = 0.0;
+    /// controls.azimuth = Angle::from_degrees(90.0);
+    /// controls.elevation = Angle::ZERO;
     /// controls.update_camera(&mut camera);
     ///
     /// assert!((camera.eye - Vec3::new(2.0, 0.0, 0.0)).length() < 1e-6);
@@ -524,7 +529,8 @@ impl OrbitControls {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let projection = Projection::Perspective(PerspectiveProjection::new(1.0, 1.0, 0.1, 100.0));
+    /// let fov = Angle::from_degrees(60.0);
+    /// let projection = Projection::Perspective(PerspectiveProjection::new(fov, 1.0, 0.1, 100.0));
     /// let mut camera = Camera::new(
     ///     Vec3::new(2.0, 1.0, 2.0),
     ///     Vec3::ZERO,
@@ -538,7 +544,7 @@ impl OrbitControls {
     /// let elevation = controls.elevation;
     /// controls.update(&mut camera, &input, 0.25);
     ///
-    /// assert_eq!(controls.elevation, elevation + 0.25);
+    /// assert_eq!(controls.elevation, elevation + Angle::from_radians(0.25));
     /// assert!(camera.eye.y > 1.0);
     /// ```
     pub fn update<I: CameraControlInput>(&mut self, camera: &mut Camera, input: &I, dt: f32) {
@@ -593,7 +599,8 @@ impl OrbitControls {
 /// use cpu_rasteriser::prelude::*;
 /// use engine::prelude::*;
 ///
-/// let projection = Projection::Perspective(PerspectiveProjection::new(1.0, 1.0, 0.1, 100.0));
+/// let fov = Angle::from_degrees(60.0);
+/// let projection = Projection::Perspective(PerspectiveProjection::new(fov, 1.0, 0.1, 100.0));
 /// let mut camera = Camera::new(
 ///     Vec3::ZERO,
 ///     Vec3::new(0.0, 0.0, -1.0),
@@ -619,10 +626,10 @@ impl OrbitControls {
 /// ```
 #[derive(Debug, Clone)]
 pub struct FirstPersonControls {
-    /// The look direction's angle around the y axis, in radians, from +x towards +z.
-    pub yaw: f32,
-    /// The look direction's angle above the horizontal, in radians.
-    pub pitch: f32,
+    /// The look direction's angle around the y axis, from +x towards +z.
+    pub yaw: Angle,
+    /// The look direction's angle above the horizontal.
+    pub pitch: Angle,
 
     input_state: InputState,
     cursor_grabbed: bool,
@@ -630,7 +637,8 @@ pub struct FirstPersonControls {
 }
 impl FirstPersonControls {
     const MOVEMENT_SPEED: f32 = 2.0;
-    const MOUSE_SENSITIVITY: f32 = 0.01;
+    /// The angle turned per pixel of mouse movement.
+    const MOUSE_SENSITIVITY: Angle = Angle::from_radians(0.01);
 
     /// Creates a controller facing the camera's current look direction, with the cursor grabbed
     /// and no input held.
@@ -643,8 +651,8 @@ impl FirstPersonControls {
     /// See [`FirstPersonControls`].
     pub fn new(camera: &Camera) -> Self {
         let forward = (camera.lookat - camera.eye).normalise();
-        let yaw = forward.z.atan2(forward.x);
-        let pitch = forward.y.asin();
+        let yaw = Angle::from_radians(forward.z.atan2(forward.x));
+        let pitch = Angle::from_radians(forward.y.asin());
 
         Self {
             yaw,
@@ -726,7 +734,8 @@ impl FirstPersonControls {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let projection = Projection::Perspective(PerspectiveProjection::new(1.0, 1.0, 0.1, 100.0));
+    /// let fov = Angle::from_degrees(60.0);
+    /// let projection = Projection::Perspective(PerspectiveProjection::new(fov, 1.0, 0.1, 100.0));
     /// let camera = Camera::new(
     ///     Vec3::ZERO,
     ///     Vec3::new(0.0, 0.0, -1.0),
@@ -761,7 +770,8 @@ impl FirstPersonControls {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let projection = Projection::Perspective(PerspectiveProjection::new(1.0, 1.0, 0.1, 100.0));
+    /// let fov = Angle::from_degrees(60.0);
+    /// let projection = Projection::Perspective(PerspectiveProjection::new(fov, 1.0, 0.1, 100.0));
     /// let mut camera = Camera::new(
     ///     Vec3::ZERO,
     ///     Vec3::new(0.0, 0.0, -1.0),
@@ -785,20 +795,20 @@ impl FirstPersonControls {
     fn update_mouse<I: CameraControlInput>(&mut self, camera: &mut Camera, input: &I) {
         let (dx, dy) = input.mouse_delta();
         if dx != 0.0 || dy != 0.0 {
-            self.yaw += dx * Self::MOUSE_SENSITIVITY;
-            self.pitch -= dy * Self::MOUSE_SENSITIVITY;
+            self.yaw += Self::MOUSE_SENSITIVITY * dx;
+            self.pitch -= Self::MOUSE_SENSITIVITY * dy;
 
-            let limit = std::f32::consts::FRAC_PI_2 - 0.01;
+            let limit = Angle::from_radians(std::f32::consts::FRAC_PI_2 - 0.01);
             self.pitch = self.pitch.clamp(-limit, limit);
         } else if let Some((x, y)) = input.mouse_position() {
             if let Some((last_x, last_y)) = self.last_mouse {
                 let dx = x - last_x;
                 let dy = y - last_y;
 
-                self.yaw += dx * Self::MOUSE_SENSITIVITY;
-                self.pitch -= dy * Self::MOUSE_SENSITIVITY;
+                self.yaw += Self::MOUSE_SENSITIVITY * dx;
+                self.pitch -= Self::MOUSE_SENSITIVITY * dy;
 
-                let limit = std::f32::consts::FRAC_PI_2 - 0.01;
+                let limit = Angle::from_radians(std::f32::consts::FRAC_PI_2 - 0.01);
                 self.pitch = self.pitch.clamp(-limit, limit);
             }
 

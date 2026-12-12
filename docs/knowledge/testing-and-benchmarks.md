@@ -14,7 +14,7 @@ sources:
   - cpu_rasteriser/src/lib.rs
   - engine/src/lib.rs
   - rasteriser_macros/src/lib.rs
-verified: b3b02d8
+verified: 7572bb0
 ---
 
 # Testing, benchmarks and build flags
@@ -40,7 +40,7 @@ There are two tiers in `cpu_rasteriser`, because they answer different questions
 
 | Target | Measures |
 |---|---|
-| `cpu_rasteriser/benches/micro/` (needs `internals`) | One module per area: `maths` (every operation of `Vec2`, `Vec3`, `Vec4`, `Mat4` and `Vec3Simd`), `colour` (`Colour` and `ColourSimd`), `interpolate`, `blend`, `geometry` (`process_triangle` and `clip_triangle`), `binning` (bounding boxes, `TileBinner`, `TilePool`, tile set-up and merge), `rasterise` (`rasterise_segment` and its SIMD form), `buffers` (every `FrameBuffer` and `DepthBuffer` operation the renderer calls, including the unchecked 8-wide accesses) and `output` (render-target read-back) |
+| `cpu_rasteriser/benches/micro/` (needs `internals`) | One module per area: `maths` (every operation of `Angle`, `Vec2`, `Vec3`, `Vec4`, `Mat4` and `Vec3Simd`), `colour` (`Colour` and `ColourSimd`), `interpolate`, `blend`, `geometry` (`process_triangle` and `clip_triangle`), `binning` (bounding boxes, `TileBinner`, `TilePool`, tile set-up and merge), `rasterise` (`rasterise_segment` and its SIMD form), `buffers` (every `FrameBuffer` and `DepthBuffer` operation the renderer calls, including the unchecked 8-wide accesses) and `output` (render-target read-back) |
 | `cpu_rasteriser/benches/frame/` (public API only) | Whole passes on both `Pipeline` and `SimdPipeline`: a dense grid of small triangles and a few full-target layers, with and without depth and opaque and blended, at three resolutions, the grid drawn with one draw call per cell, and a two-pass chain with `LoadOp::Load` |
 | `engine/benches/texture_sampling.rs` | Texture sampler variants, scalar and SIMD |
 

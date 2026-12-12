@@ -85,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let simd_pipeline = SimdPipeline::new(BasicVertexShader, SimdFragmentShader);
 
-    let eye = Vec3::new(0.0, 0.0, 1.0);
+    let eye = Vec3::new(0.0, 0.0, 1.62);
     let look_at = Vec3::new(0.0, 0.0, 0.0);
     let up = Vec3::new(0.0, 1.0, 0.0);
 
@@ -108,7 +108,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let vertex_uniforms = VertexUniforms {
             view_matrix: Mat4::look_at(eye, look_at, up),
-            projection_matrix: Mat4::perspective(90.0, WIDTH as f32 / HEIGHT as f32, 0.01, 50.0),
+            projection_matrix: Mat4::perspective(
+                Angle::from_degrees(90.0),
+                WIDTH as f32 / HEIGHT as f32,
+                0.01,
+                50.0,
+            ),
         };
 
         let mut frame = renderer.begin_render_pass(

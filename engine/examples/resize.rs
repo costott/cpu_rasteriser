@@ -58,11 +58,11 @@ impl TeapotApp {
             .with_culling_mode(CullingMode::None);
 
         let camera = Camera::new(
-            Vec3::new(0.0, 0.75, 1.25),
+            Vec3::new(0.0, 1.035, 1.725),
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
             Projection::Perspective(PerspectiveProjection::new(
-                90.0,
+                Angle::from_degrees(90.0),
                 WIDTH as f32 / HEIGHT as f32,
                 0.01,
                 50.0,

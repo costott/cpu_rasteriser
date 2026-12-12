@@ -6,6 +6,7 @@ use criterion::{BenchmarkGroup, Criterion, Throughput, criterion_group};
 
 use crate::fixtures::{BATCH, unit};
 
+mod angle;
 mod mat4;
 mod vec2;
 mod vec3;
@@ -49,6 +50,7 @@ fn vec4s(stream: usize) -> Vec<Vec4> {
 
 criterion_group!(
     benches,
+    angle::benchmark_angle,
     vec2::benchmark_vec2,
     vec3::benchmark_vec3,
     vec4::benchmark_vec4,

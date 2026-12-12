@@ -101,10 +101,15 @@ struct TestSceneApp {
 impl TestSceneApp {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let camera = Camera::new(
-            Vec3::new(0.0, 0.75, 1.25),
-            Vec3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.79, 1.85),
+            Vec3::new(0.0, 0.09, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
-            Projection::Perspective(PerspectiveProjection::new(90.0, 640.0 / 360.0, 0.01, 50.0)),
+            Projection::Perspective(PerspectiveProjection::new(
+                Angle::from_degrees(90.0),
+                640.0 / 360.0,
+                0.01,
+                50.0,
+            )),
         );
         let camera_controller = FirstPersonControls::new(&camera);
 
@@ -131,7 +136,7 @@ impl TestSceneApp {
             vec![floor_material],
             ModelTransform::new(
                 Vec3::new(0.0, 0.0, 0.0),
-                Vec3::new(0.0, 0.0, 0.0),
+                EulerAngles::ZERO,
                 Vec3::new(50.0, 0.1, 50.0),
             ),
         )
@@ -143,7 +148,7 @@ impl TestSceneApp {
             vec![polished_brass],
             ModelTransform::new(
                 Vec3::new(-0.8, 0.5, -1.0),
-                Vec3::new(0.0, 0.0, 0.0),
+                EulerAngles::ZERO,
                 Vec3::new(1.0, 1.0, 1.0),
             ),
         )
@@ -155,7 +160,7 @@ impl TestSceneApp {
             vec![red_plastic],
             ModelTransform::new(
                 Vec3::new(0.5, 0.0, 0.5),
-                Vec3::new(0.0, 0.0, 0.0),
+                EulerAngles::ZERO,
                 Vec3::new(0.5, 0.5, 0.5),
             ),
         )
