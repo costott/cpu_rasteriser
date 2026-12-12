@@ -4,7 +4,7 @@ use std::sync::Arc;
 use cpu_rasteriser::prelude::*;
 use cpu_rasteriser::wide::f32x8;
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
-use engine::components::texture::{FilterMode, TextureSampler, WrapMode};
+use engine::components::texture::{FilterMode, Texture, TextureSampler, WrapMode};
 
 const SCREEN_WIDTH: usize = 1920;
 const SCREEN_HEIGHT: usize = 1080;
@@ -347,16 +347,10 @@ fn make_sampler(
     wrap_mode: WrapMode,
     filter_mode: FilterMode,
 ) -> TextureSampler {
-    TextureSampler::new(
-        make_texture(width, height),
-        width,
-        height,
-        wrap_mode,
-        filter_mode,
-    )
+    Texture::new(make_pixels(width, height), width, height).sampler(wrap_mode, filter_mode)
 }
 
-fn make_texture(width: u32, height: u32) -> Arc<[Colour]> {
+fn make_pixels(width: u32, height: u32) -> Arc<[Colour]> {
     let mut pixels = Vec::with_capacity((width * height) as usize);
 
     for y in 0..height {
