@@ -6,7 +6,7 @@ use criterion::{BatchSize, Criterion, Throughput};
 
 use crate::buffers::{
     EDGE_HEIGHT, TILE, TILE_ORIGIN, bench_loads, bench_stores, buffers_group, group_mask,
-    group_spans, inputs, lanes, passes, pixel_spans, position,
+    group_spans, inputs, lanes, passes, pixel_spans,
 };
 use crate::fixtures::{TARGET_EXTENT, Variant, register, unit};
 
@@ -38,7 +38,7 @@ pub(super) fn benchmark_depthbuffer_access(c: &mut Criterion) {
         Variant::Scalar,
         &depthbuffer,
         pixel_spans,
-        |depthbuffer, x, y| depthbuffer.get(position(x, y)).to_bits(),
+        |depthbuffer, x, y| depthbuffer.get(x, y).to_bits(),
     );
     bench_loads(
         &mut group,
@@ -61,7 +61,7 @@ pub(super) fn benchmark_depthbuffer_access(c: &mut Criterion) {
         &mut depthbuffer,
         pixel_spans,
         &depths,
-        |depthbuffer, x, y, depth| depthbuffer.set_depth(position(x, y), depth),
+        |depthbuffer, x, y, depth| depthbuffer.set_depth(x, y, depth),
     );
     bench_stores(
         &mut group,
@@ -86,7 +86,7 @@ pub(super) fn benchmark_depthbuffer_access(c: &mut Criterion) {
         &depths_and_passes,
         |depthbuffer, x, y, (depth, pass)| {
             if pass {
-                depthbuffer.set_depth(position(x, y), depth);
+                depthbuffer.set_depth(x, y, depth);
             }
         },
     );
@@ -196,7 +196,7 @@ fn tile_depthbuffer() -> DepthBuffer {
     let mut depthbuffer = DepthBuffer::new(TILE, TILE);
     for y in 0..TILE {
         for x in 0..TILE {
-            depthbuffer.set_depth(position(x, y), depth_at(x, y));
+            depthbuffer.set_depth(x, y, depth_at(x, y));
         }
     }
     depthbuffer

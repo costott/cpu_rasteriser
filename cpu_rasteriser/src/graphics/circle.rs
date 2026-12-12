@@ -50,12 +50,24 @@ pub fn draw_circle(framebuffer: &mut FrameBuffer, center: Vec2, radius: f32, col
     reason = "circle rasterisation is outside the pipeline until it returns (#28)"
 )]
 fn plot8(framebuffer: &mut FrameBuffer, center: Vec2, x: i32, y: i32, colour: Colour) {
-    framebuffer.set_pixel((center.x as i32 + x, center.y as i32 + y).into(), colour);
-    framebuffer.set_pixel((center.x as i32 - x, center.y as i32 + y).into(), colour);
-    framebuffer.set_pixel((center.x as i32 + x, center.y as i32 - y).into(), colour);
-    framebuffer.set_pixel((center.x as i32 - x, center.y as i32 - y).into(), colour);
-    framebuffer.set_pixel((center.x as i32 + y, center.y as i32 + x).into(), colour);
-    framebuffer.set_pixel((center.x as i32 - y, center.y as i32 + x).into(), colour);
-    framebuffer.set_pixel((center.x as i32 + y, center.y as i32 - x).into(), colour);
-    framebuffer.set_pixel((center.x as i32 - y, center.y as i32 - x).into(), colour);
+    let (centre_x, centre_y) = (center.x as i32, center.y as i32);
+    let offsets = [
+        (x, y),
+        (-x, y),
+        (x, -y),
+        (-x, -y),
+        (y, x),
+        (-y, x),
+        (y, -x),
+        (-y, -x),
+    ];
+
+    for (dx, dy) in offsets {
+        if let (Ok(column), Ok(row)) = (
+            usize::try_from(centre_x + dx),
+            usize::try_from(centre_y + dy),
+        ) {
+            framebuffer.set_pixel(column, row, colour);
+        }
+    }
 }

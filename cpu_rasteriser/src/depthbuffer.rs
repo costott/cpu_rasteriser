@@ -2,18 +2,14 @@ use wide::f32x8;
 
 use crate::extent::Extent;
 use crate::grid::Grid;
-use crate::maths::Vec2;
 
 /// A 2D buffer of depths: the depth attachment of a render target, and of each tile while a pass
 /// renders.
 ///
 /// Depths are normalised device `z` values, as the [`VertexShader`](crate::VertexShader) contract
-/// defines them. A fragment passes the depth test when its depth is less than the stored one. The
-/// storage layout, including the row padding the unchecked 8-wide methods rely on, is that of
-/// [`FrameBuffer`](crate::framebuffer::FrameBuffer).
-///
-/// Methods that take a [`Vec2`](crate::Vec2) position truncate its coordinates towards zero, so
-/// a position addresses the pixel that contains it.
+/// defines them. A fragment passes the depth test when its depth is less than the stored one. Pixel
+/// positions and the storage layout, including the row padding the unchecked 8-wide methods rely
+/// on, are those of [`FrameBuffer`](crate::framebuffer::FrameBuffer).
 pub struct DepthBuffer {
     depths: Grid<f32>,
 }
@@ -47,24 +43,13 @@ impl DepthBuffer {
         self.depths.index_unchecked(x, y)
     }
 
-    /// Sets the depth of the pixel at `position`.
+    /// Sets the depth of the pixel at (`x`, `y`).
     ///
     /// # Panics
     ///
-    /// In debug builds, panics if `position`, after truncation, is outside the buffer. In release
-    /// builds, panics only if the computed index is past the end of the storage.
-    ///
-    /// # Known issues
-    ///
-    /// - A negative or NaN coordinate truncates to 0, so the call sets a depth in column or row 0
-    ///   instead of panicking. In release builds, a position just outside a row writes to the row's
-    ///   padding or the next row instead of panicking
-    ///   ([#60](https://github.com/costott/cpu_rasteriser/issues/60)).
+    /// Panics if the pixel is outside the buffer.
     #[inline(always)]
-    pub fn set_depth(&mut self, position: Vec2, depth: f32) {
-        let x = position.x as usize;
-        let y = position.y as usize;
-
+    pub fn set_depth(&mut self, x: usize, y: usize, depth: f32) {
         let index = self.index(x, y);
         self.depths.as_mut_slice()[index] = depth;
     }
@@ -118,29 +103,24 @@ impl DepthBuffer {
         unsafe { self.set8_unchecked(index, new_depth) };
     }
 
-    /// Returns the depth of the pixel at `position`.
+    /// Returns the depth of the pixel at (`x`, `y`).
     ///
     /// # Panics
     ///
-    /// In debug builds, panics if `position`, after truncation, is outside the buffer. In release
-    /// builds, panics only if the computed index is past the end of the storage.
-    ///
-    /// # Known issues
-    ///
-    /// - A negative or NaN coordinate truncates to 0, so the call reads a depth in column or row 0
-    ///   instead of panicking. In release builds, a position just outside a row reads the row's
-    ///   padding or the next row instead of panicking
-    ///   ([#60](https://github.com/costott/cpu_rasteriser/issues/60)).
+    /// Panics if the pixel is outside the buffer.
     #[inline(always)]
-    pub fn get(&self, position: Vec2) -> f32 {
-        let x = position.x as usize;
-        let y = position.y as usize;
-
+    pub fn get(&self, x: usize, y: usize) -> f32 {
         self.depths.as_slice()[self.index(x, y)]
     }
 
     #[inline(always)]
     fn index(&self, x: usize, y: usize) -> usize {
+        // Checked against the logical size: row padding is inside the storage.
+        assert!(
+            x < self.depths.width() && y < self.depths.height(),
+            "pixel position outside the depth buffer"
+        );
+
         self.depths.index(x, y)
     }
 
@@ -213,40 +193,38 @@ impl DepthBuffer {
         self.depths.height()
     }
 
-    /// Sets the depth of the pixel at `p`, without bounds checks.
+    /// Sets the depth of the pixel at (`x`, `y`), without bounds checks.
     ///
     /// # Safety
     ///
-    /// `p` must lie inside the buffer: `p.x as usize < self.width()` and
-    /// `p.y as usize < self.height()`.
+    /// The pixel must lie inside the buffer: `x < self.width()` and `y < self.height()`.
     #[cfg_attr(
         not(feature = "internals"),
         expect(dead_code, reason = "unused; kept rather than deleted for now")
     )]
-    pub unsafe fn set_depth_unchecked(&mut self, p: Vec2, depth: f32) {
-        let index = self.index_unchecked(p.x as usize, p.y as usize);
+    pub unsafe fn set_depth_unchecked(&mut self, x: usize, y: usize, depth: f32) {
+        let index = self.index_unchecked(x, y);
 
-        // SAFETY: the caller guarantees `p` lies inside the buffer, so `index` is in bounds.
+        // SAFETY: the caller guarantees the pixel lies inside the buffer, so `index` is in bounds.
         unsafe {
             *self.depths.as_mut_slice().get_unchecked_mut(index) = depth;
         }
     }
 
-    /// Returns the depth of the pixel at `p`, without bounds checks.
+    /// Returns the depth of the pixel at (`x`, `y`), without bounds checks.
     ///
     /// # Safety
     ///
-    /// `p` must lie inside the buffer: `p.x as usize < self.width()` and
-    /// `p.y as usize < self.height()`.
+    /// The pixel must lie inside the buffer: `x < self.width()` and `y < self.height()`.
     #[inline(always)]
     #[cfg_attr(
         not(feature = "internals"),
         expect(dead_code, reason = "unused; kept rather than deleted for now")
     )]
-    pub unsafe fn get_unchecked(&self, p: Vec2) -> f32 {
-        let index = self.index_unchecked(p.x as usize, p.y as usize);
+    pub unsafe fn get_unchecked(&self, x: usize, y: usize) -> f32 {
+        let index = self.index_unchecked(x, y);
 
-        // SAFETY: the caller guarantees `p` lies inside the buffer, so `index` is in bounds.
+        // SAFETY: the caller guarantees the pixel lies inside the buffer, so `index` is in bounds.
         unsafe { *self.depths.as_slice().get_unchecked(index) }
     }
 }
@@ -256,5 +234,22 @@ impl std::fmt::Debug for DepthBuffer {
             .field("width", &self.depths.width())
             .field("height", &self.depths.height())
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "outside the depth buffer")]
+    fn reading_past_the_end_of_a_row_panics() {
+        DepthBuffer::new(5, 3).get(5, 0);
+    }
+
+    #[test]
+    #[should_panic(expected = "outside the depth buffer")]
+    fn writing_past_the_end_of_a_row_panics() {
+        DepthBuffer::new(5, 3).set_depth(5, 0, 0.5);
     }
 }

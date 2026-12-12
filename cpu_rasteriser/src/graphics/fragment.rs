@@ -4,14 +4,16 @@ use crate::prelude::*;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fragment<V> {
-    pub position: Vec2,
+    pub x: i32,
+    pub y: i32,
     pub depth: f32,
     pub varyings: V,
 }
 impl<V> Fragment<V> {
-    pub fn new(position: Vec2, depth: f32, varyings: V) -> Self {
+    pub fn new(x: i32, y: i32, depth: f32, varyings: V) -> Self {
         Self {
-            position,
+            x,
+            y,
             depth,
             varyings,
         }
