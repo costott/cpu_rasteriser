@@ -16,8 +16,9 @@ sources:
   - cpu_rasteriser/src/maths/vec4.rs
   - cpu_rasteriser/src/colour.rs
   - cpu_rasteriser/src/renderer.rs
+  - cpu_rasteriser/src/tile.rs
   - cpu_rasteriser/src/depthbuffer.rs
-verified: 9ca9919
+verified: 031cdee
 ---
 
 # Geometry processing and rasterisation
@@ -45,7 +46,7 @@ verified: 9ca9919
 
 - **Approach:** vertices are sorted by y. A long edge (v0→v2) and a short edge (v0→v1, then v1→v2) are stepped incrementally (`Edge::step`). Each scanline interpolates x, depth, `inv_w` and the varyings incrementally from left to right.
 - **Coverage is tested at pixel centres with half-open ranges.** Rows run from `ceil(y_top − 0.5)` to `ceil(y_bottom − 0.5)`, exclusive. Columns run from `ceil(x_left − 0.5)` to `ceil(x_right − 0.5)`, exclusive. Shared edges are therefore drawn exactly once. `rasterise_uses_pixel_centres_for_coverage` pins this.
-- **Bounds:** `bounds: Rect` restricts output to one tile, with `max_x`/`max_y` exclusive. Fragments carry absolute screen positions, as integer columns and rows. The raster command converts them to tile-local coordinates.
+- **Bounds:** `bounds: Rect` restricts output to one tile, with `max_x`/`max_y` exclusive. Fragments carry absolute screen positions, as integer columns and rows. `TileTarget`'s accessors convert them to tile-local coordinates.
 - **Perspective correction:** varyings are pre-divided by w. They are interpolated affinely along with `inv_w`, and each fragment multiplies by `1/inv_w`. Depth (NDC z) is affine in screen space, so it is interpolated without correction.
 
 ## Interpolation trait

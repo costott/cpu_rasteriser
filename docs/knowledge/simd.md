@@ -1,6 +1,7 @@
 ---
 sources:
   - cpu_rasteriser/src/renderer.rs
+  - cpu_rasteriser/src/tile.rs
   - cpu_rasteriser/src/grid.rs
   - cpu_rasteriser/src/graphics/triangle.rs
   - cpu_rasteriser/src/graphics/fragment.rs
@@ -14,7 +15,7 @@ sources:
   - .cargo/config.toml
   - rasteriser_macros/src/lib.rs
   - engine/src/components/texture.rs
-verified: b3b02d8
+verified: 031cdee
 ---
 
 # SIMD path
@@ -37,7 +38,7 @@ The path is selected at compile time per draw. `SimdPipeline` plus `RenderPass::
 
 ## Raster command (`TriangleRasterCommandSimd`)
 
-`rasterise_impl` is monomorphised over const generics `<TEST_DEPTH, WRITE_DEPTH>`, dispatched once per command from `DepthState`. This removes the per-group depth branches. Per group:
+`rasterise_impl` is monomorphised over const generics `<TEST_DEPTH, WRITE_DEPTH>`, dispatched once per command from `DepthState`. This removes the per-group depth branches. It reaches the tile's buffers through `TileTarget`'s `unsafe` 8-wide accessors (`depth8`, `colour8`, `set_colour8`, `set_depth8`), whose one obligation is that the group's first pixel lies inside the tile's bounds; `rasterise_segment_simd` keeps it there. Per group:
 
 1. **Depth test:** an unaligned 8-wide depth load, `pass = mask & (depth < stored)`. If no lane passes, the group stops here.
 2. **Shading:** `shade_simd` runs.
@@ -49,7 +50,7 @@ The path is selected at compile time per draw. `SimdPipeline` plus `RenderPass::
 
 `FrameBuffer` and `DepthBuffer` store their data in a `Grid`, whose `stride_for` uses `stride = (width + 7).next_multiple_of(8)`. That guarantees `x + 8 ≤ stride` for every `x < width`. An 8-wide access starting at any in-bounds pixel therefore stays within that row's allocation.
 
-Tile buffers are separate allocations with their own padded stride, so the invariant holds in tile-local coordinates. Pooled tile buffers recompute the stride whenever they are resized for a new pass.
+Tile buffers are separate allocations with their own padded stride, so the invariant holds in tile-local coordinates. `TileTarget` keeps them exactly the tile's bounds in size (see `tiling-and-threading.md`), so a position inside the bounds is an in-bounds pixel once its accessors subtract the tile's origin. Pooled tile buffers recompute the stride whenever they are resized for a new pass.
 - Lanes past the row's logical width read and write padding.
 - The masked depth write rewrites lanes between the span end and the group end with their own current values. This is benign only because a tile is single-threaded.
 
