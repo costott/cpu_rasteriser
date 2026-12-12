@@ -11,7 +11,7 @@ sources:
   - engine/src/loaders/values.rs
   - engine/src/loaders/obj.rs
   - engine/src/loaders/mtl.rs
-verified: 15526e2
+verified: 83cf2fe
 ---
 
 # Engine crate
@@ -42,8 +42,8 @@ The default `render` implementation does construct one without rendering. **Infe
 
 ## Models, meshes and materials
 
-- **`Model<V>`:** holds meshes, materials and a `ModelTransform` (translation × rotation × scale).
-- **Validation:** `Model::new` checks that each mesh's material index is in range.
+- **`Model<V>`:** holds meshes and a `ModelTransform` (translation × rotation × scale).
+- **Material ownership:** each `Mesh` holds its material as an `Option<Arc<Material>>`, so meshes can share one and a mesh can't name a material that doesn't exist. There is no model-wide material list.
 - **Drawing:** `draw_calls` maps each mesh to a `DrawCall`, with per-mesh fragment uniforms from a closure. `draw_to_render_pass(_simd)` submits those draw calls and clones the vertex uniforms for each mesh.
 - **Shading:** the engine ships no shaders. Examples define their own (Gouraud, Phong, post-processing, bloom).
 
@@ -61,6 +61,7 @@ The default `render` implementation does construct one without rendering. **Infe
 
 `load_obj` and `load_mtl` are hand-written parsers. They produce `Model<ObjVertex>` and `Vec<Material>`.
 
-- **Errors:** `ObjError` and `MtlError` carry the 1-based line number of the failing statement and chain their causes through `source()`. A failed `mtllib` becomes `ObjError::MaterialLibrary` over the `MtlError`, and a failed texture map becomes `MtlError::Texture` over the `TextureError`.
-- **Unsupported statements** are skipped with a warning on stderr, and so is a `usemtl` naming an unknown material.
+- **Errors:** `ObjError` and `MtlError` carry the 1-based line number of the failing statement and chain their causes through `source()`. A failed `mtllib` becomes `ObjError::MaterialLibrary`, which names the library that failed, over a boxed `MtlError` (unboxed, the error would exceed clippy's `result_large_err` limit), and a failed texture map becomes `MtlError::Texture` over the `TextureError`.
+- **Unsupported statements** are skipped with a warning on stderr. A `usemtl` naming an unknown material warns too, and leaves the faces that follow without a material.
+- **Materials in OBJ files:** names from every library share one namespace, in which the first definition of a name wins, following the specification's search order. The material in force belongs to the mesh being built and carries over to the next one, so only `usemtl` changes it.
 - **Face vertices** must have all three indices (`v/vt/vn`). OBJ indices count from 1, so index 0 is reported as out of bounds.

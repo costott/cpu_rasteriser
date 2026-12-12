@@ -1,13 +1,17 @@
 //! Indexed triangle meshes.
 
+use std::sync::Arc;
+
 use cpu_rasteriser::prelude::*;
+
+use crate::prelude::*;
 
 /// An indexed triangle list drawn with one material.
 ///
 /// Each group of three [`indices`](Mesh::indices) is a triangle, and each index refers to one of
 /// the [`vertices`](Mesh::vertices). Vertices shared by several triangles are stored once. The
-/// mesh is in model space; a [`Model`](crate::components::model::Model) holds meshes together
-/// with their materials and transform.
+/// mesh is in model space; a [`Model`](crate::components::model::Model) places meshes in the
+/// world.
 ///
 /// Nothing checks that the indices are in range or that there is a whole number of triangles:
 /// [`triangles`](Mesh::triangles) and [`calculate_vertex_normals`](Mesh::calculate_vertex_normals)
@@ -36,21 +40,20 @@ pub struct Mesh<V: Clone> {
     pub vertices: Vec<V>,
     /// The triangles, as three indices into [`vertices`](Mesh::vertices) each.
     pub indices: Vec<u32>,
-    /// The index of the mesh's material in its model's
-    /// [`materials`](crate::components::model::Model::materials), if it has one.
-    pub material_index: Option<usize>,
+    /// The material the mesh is drawn with, if it has one. Meshes may share one.
+    pub material: Option<Arc<Material>>,
 }
 impl<V: Clone> Mesh<V> {
-    /// Creates a mesh from its vertices, triangle indices, and material index.
+    /// Creates a mesh from its vertices, triangle indices, and material.
     ///
     /// # Examples
     ///
     /// See [`Mesh`].
-    pub fn new(vertices: Vec<V>, indices: Vec<u32>, material_index: Option<usize>) -> Self {
+    pub fn new(vertices: Vec<V>, indices: Vec<u32>, material: Option<Arc<Material>>) -> Self {
         Self {
             vertices,
             indices,
-            material_index,
+            material,
         }
     }
 
@@ -106,13 +109,13 @@ impl Mesh<ObjVertex> {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let cube = Mesh::cube(Colour::RED, Some(0));
+    /// let cube = Mesh::cube(Colour::RED, None);
     ///
     /// assert_eq!((cube.vertices.len(), cube.indices.len()), (8, 36));
     /// // Every face points away from the centre.
     /// assert!(cube.triangles().all(|t| t.normal().dot(t.a.position) > 0.0));
     /// ```
-    pub fn cube(colour: Colour, material_index: Option<usize>) -> Self {
+    pub fn cube(colour: Colour, material: Option<Arc<Material>>) -> Self {
         let vertices = vec![
             ObjVertex::simple(Vec3::new(-0.5, -0.5, -0.5), colour),
             ObjVertex::simple(Vec3::new(0.5, -0.5, -0.5), colour),
@@ -148,7 +151,7 @@ impl Mesh<ObjVertex> {
         Self {
             vertices,
             indices,
-            material_index,
+            material,
         }
     }
 
@@ -187,7 +190,7 @@ impl Mesh<ObjVertex> {
         latitude_segments: usize,
         longitude_segments: usize,
         colour: Colour,
-        material_index: Option<usize>,
+        material: Option<Arc<Material>>,
     ) -> Self {
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
@@ -228,7 +231,7 @@ impl Mesh<ObjVertex> {
         Self {
             vertices,
             indices,
-            material_index,
+            material,
         }
     }
 

@@ -17,7 +17,7 @@
 - Directional lights (`DirectionalLight`) to pass to shaders as uniforms
 - Render-to-texture: `Texture::from_render_target` copies any `RenderTarget` into a texture to sample in a later pass, and `Texture::update_from` refills it each frame, reusing its storage once earlier samplers are dropped
 - Multipass rendering and post-processing, demonstrated in the examples with chromatic aberration, vignette, greyscale, invert, Gaussian blur, Sobel edge detection, and bloom
-- Typed errors with chained causes: `EngineError` from the backends, `ObjError` and `MtlError` with line numbers from the loaders, and `TextureError` and `ModelError`
+- Typed errors with chained causes: `EngineError` from the backends, `ObjError` and `MtlError` with line numbers from the loaders, and `TextureError`
 
 ## Architecture
 
@@ -142,9 +142,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let controls = OrbitControls::new(&camera);
     let cube = Model::new(
         vec![Mesh::cube(Colour::new(1.0, 0.5, 0.0, 1.0), None)],
-        Vec::new(),
         ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE),
-    )?;
+    );
     let pipeline = Pipeline::new(ColourVertexShader, ColourFragmentShader);
 
     MinifbEngine::new()

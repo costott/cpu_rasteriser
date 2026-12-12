@@ -1,15 +1,12 @@
-//! Models: meshes with their materials and a transform, and how to draw them.
+//! Models: meshes with a transform, and how to draw them.
 
 use cpu_rasteriser::prelude::*;
 
 use crate::prelude::*;
 
-/// A renderable object: meshes, the materials they use, and where the object is in the world.
+/// A renderable object: meshes, each with its material, and where the object is in the world.
 ///
-/// Each mesh's [`material_index`](Mesh::material_index) refers to an entry of
-/// [`materials`](Model::materials). [`Model::new`] checks this; the fields are public, so code
-/// that changes them afterwards must keep it true. [`load_obj`] builds a `Model<ObjVertex>` from
-/// a file.
+/// [`load_obj`] builds a `Model<ObjVertex>` from a file.
 ///
 /// The meshes are in model space. Drawing doesn't apply [`transform`](Model::transform): pass its
 /// [`model_matrix`](ModelTransform::model_matrix) to the vertex shader in the vertex uniforms, as
@@ -17,81 +14,41 @@ use crate::prelude::*;
 ///
 /// # Examples
 ///
+/// Two meshes that share a material, and one without:
+///
 /// ```
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use std::sync::Arc;
+///
 /// use cpu_rasteriser::prelude::*;
 /// use engine::prelude::*;
 ///
-/// let red = Material::new("red".to_owned());
+/// let red = Arc::new(Material::new("red".to_owned()));
 /// let model = Model::new(
-///     vec![Mesh::cube(Colour::WHITE, Some(0)), Mesh::sphere(0.5, 8, 16, Colour::WHITE, None)],
-///     vec![red],
+///     vec![
+///         Mesh::cube(Colour::WHITE, Some(red.clone())),
+///         Mesh::sphere(0.5, 8, 16, Colour::WHITE, Some(red)),
+///         Mesh::cube(Colour::WHITE, None),
+///     ],
 ///     ModelTransform::new(Vec3::new(0.0, 1.0, 0.0), EulerAngles::ZERO, Vec3::ONE),
-/// )?;
+/// );
 ///
-/// assert_eq!(model.meshes.len(), 2);
-/// # Ok(())
-/// # }
+/// assert_eq!(model.meshes.len(), 3);
 /// ```
 #[derive(Debug, Clone)]
 pub struct Model<V: Clone> {
     /// The model's meshes, in model space.
     pub meshes: Vec<Mesh<V>>,
-    /// The materials the meshes' material indices refer to.
-    pub materials: Vec<Material>,
     /// The model's position, rotation, and scale in the world.
     pub transform: ModelTransform,
 }
 impl<V: Clone> Model<V> {
-    /// Creates a model with the given meshes, materials, and transform.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ModelError::InvalidMaterialIndex`] for the first mesh whose material index is
-    /// out of range for `materials`.
+    /// Creates a model with the given meshes and transform.
     ///
     /// # Examples
     ///
-    /// ```
-    /// use cpu_rasteriser::prelude::*;
-    /// use engine::prelude::*;
-    ///
-    /// let transform = ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE);
-    /// let error = Model::new(vec![Mesh::cube(Colour::WHITE, Some(1))], Vec::new(), transform)
-    ///     .unwrap_err();
-    ///
-    /// assert!(matches!(
-    ///     error,
-    ///     ModelError::InvalidMaterialIndex { mesh: 0, material: 1, material_count: 0 }
-    /// ));
-    /// ```
-    pub fn new(
-        meshes: Vec<Mesh<V>>,
-        materials: Vec<Material>,
-        transform: ModelTransform,
-    ) -> Result<Self, ModelError> {
-        let model = Self {
-            meshes,
-            materials,
-            transform,
-        };
-        model.validate()?;
-        Ok(model)
-    }
-
-    fn validate(&self) -> Result<(), ModelError> {
-        for (i, mesh) in self.meshes.iter().enumerate() {
-            if let Some(material_index) = mesh.material_index
-                && material_index >= self.materials.len()
-            {
-                return Err(ModelError::InvalidMaterialIndex {
-                    mesh: i,
-                    material: material_index,
-                    material_count: self.materials.len(),
-                });
-            }
-        }
-        Ok(())
+    /// See [`Model`].
+    pub fn new(meshes: Vec<Mesh<V>>, transform: ModelTransform) -> Self {
+        Self { meshes, transform }
     }
 
     /// Returns one [`DrawCall`] per mesh, as a triangle list, with fragment uniforms made by
@@ -104,24 +61,23 @@ impl<V: Clone> Model<V> {
     /// # Examples
     ///
     /// ```
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use std::sync::Arc;
+    ///
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
+    /// let red = Arc::new(Material::new("red".to_owned()));
     /// let model = Model::new(
-    ///     vec![Mesh::cube(Colour::WHITE, Some(0)), Mesh::cube(Colour::WHITE, None)],
-    ///     vec![Material::new("red".to_owned())],
+    ///     vec![Mesh::cube(Colour::WHITE, Some(red)), Mesh::cube(Colour::WHITE, None)],
     ///     ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE),
-    /// )?;
+    /// );
     ///
     /// // Meshes without a material are drawn grey.
-    /// let draw_calls = model.draw_calls(|mesh| match mesh.material_index {
-    ///     Some(index) => model.materials[index].diffuse,
+    /// let draw_calls = model.draw_calls(|mesh| match &mesh.material {
+    ///     Some(material) => material.diffuse,
     ///     None => Colour::new(0.5, 0.5, 0.5, 1.0),
     /// });
     /// assert_eq!(draw_calls.count(), 2);
-    /// # Ok(())
-    /// # }
     /// ```
     pub fn draw_calls<U, F>(&self, make_uniforms: F) -> impl Iterator<Item = DrawCall<'_, V, U>>
     where
@@ -155,6 +111,8 @@ impl<V: Clone> Model<V> {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use std::sync::Arc;
+    ///
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
@@ -185,10 +143,9 @@ impl<V: Clone> Model<V> {
     ///     .with_specular(Colour::BLACK)
     ///     .with_shininess(1.0);
     /// let model = Model::new(
-    ///     vec![Mesh::cube(Colour::WHITE, Some(0))],
-    ///     vec![red],
+    ///     vec![Mesh::cube(Colour::WHITE, Some(Arc::new(red)))],
     ///     ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::new(4.0, 4.0, 1.0)),
-    /// )?;
+    /// );
     /// let pipeline = Pipeline::new(TransformShader, FlatShader);
     ///
     /// let extent = Extent::new(4, 4);
@@ -203,7 +160,7 @@ impl<V: Clone> Model<V> {
     ///     },
     /// );
     /// model.draw_to_render_pass(&mut pass, &pipeline, model.transform.model_matrix(), |mesh| {
-    ///     model.materials[mesh.material_index.unwrap()].diffuse
+    ///     mesh.material.as_ref().expect("the cube has a material").diffuse
     /// });
     /// pass.finish();
     ///
@@ -248,6 +205,8 @@ impl<V: Clone> Model<V> {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use std::sync::Arc;
+    ///
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
@@ -283,10 +242,9 @@ impl<V: Clone> Model<V> {
     ///     .with_specular(Colour::BLACK)
     ///     .with_shininess(1.0);
     /// let model = Model::new(
-    ///     vec![Mesh::cube(Colour::WHITE, Some(0))],
-    ///     vec![red],
+    ///     vec![Mesh::cube(Colour::WHITE, Some(Arc::new(red)))],
     ///     ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::new(4.0, 4.0, 1.0)),
-    /// )?;
+    /// );
     /// let pipeline = SimdPipeline::new(TransformShader, FlatShader);
     ///
     /// let extent = Extent::new(4, 4);
@@ -302,7 +260,7 @@ impl<V: Clone> Model<V> {
     /// );
     /// let model_matrix = model.transform.model_matrix();
     /// model.draw_to_render_pass_simd(&mut pass, &pipeline, model_matrix, |mesh| {
-    ///     model.materials[mesh.material_index.unwrap()].diffuse
+    ///     mesh.material.as_ref().expect("the cube has a material").diffuse
     /// });
     /// pass.finish();
     ///
@@ -343,50 +301,22 @@ impl Model<ObjVertex> {
     /// Give a model built from primitives normals for lighting:
     ///
     /// ```
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
     /// let mut model = Model::new(
     ///     vec![Mesh::cube(Colour::WHITE, None)],
-    ///     Vec::new(),
     ///     ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE),
-    /// )?;
+    /// );
     ///
     /// model.calculate_vertex_normals();
     /// assert!(model.meshes[0].vertices.iter().all(|v| (v.normal.length() - 1.0).abs() < 1e-5));
-    /// # Ok(())
-    /// # }
     /// ```
     pub fn calculate_vertex_normals(&mut self) {
         for mesh in &mut self.meshes {
             mesh.calculate_vertex_normals();
         }
     }
-}
-
-/// An error constructing a [`Model`].
-///
-/// Its [`Display`](std::fmt::Display) form is a one-line message, such as
-/// `mesh 2 uses material 3, but the model has 3 materials`. It has no
-/// [`source`](std::error::Error::source).
-///
-/// # Examples
-///
-/// See [`Model::new`].
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum ModelError {
-    /// A mesh refers to a material the model doesn't have.
-    #[error("mesh {mesh} uses material {material}, but the model has {material_count} materials")]
-    InvalidMaterialIndex {
-        /// The mesh's index in the model.
-        mesh: usize,
-        /// The material index the mesh uses.
-        material: usize,
-        /// The number of materials the model has.
-        material_count: usize,
-    },
 }
 
 /// Where a model is in the world: its position, rotation, and scale.
