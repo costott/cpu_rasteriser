@@ -18,8 +18,9 @@ pub use crate::graphics::vertex::ObjVertex;
 pub use crate::graphics::vertex_shader::VertexShader;
 pub use crate::maths::{Angle, EulerAngles, Mat4, Vec2, Vec3, Vec3Simd, Vec4};
 pub use crate::renderer::{
-    BlendFactor, BlendOp, BlendState, CullingMode, DepthState, DrawCall, LoadOp, Pipeline,
-    PrimitiveMode, RenderPass, RenderPassDescriptor, RenderTarget, Renderer, SimdPipeline,
+    BlendFactor, BlendOp, BlendState, CullingMode, Depth, DepthAttachment, DepthState, DrawCall,
+    LoadOp, NoDepth, Pipeline, PrimitiveMode, RenderPass, RenderPassDescriptor, RenderTarget,
+    Renderer, SimdPipeline,
 };
 pub use crate::viewport::Viewport;
 

@@ -3,7 +3,7 @@ sources:
   - cpu_rasteriser/src/renderer.rs
   - cpu_rasteriser/src/tile.rs
   - cpu_rasteriser/Cargo.toml
-verified: 031cdee
+verified: 15526e2
 ---
 
 # Tiling and threading
@@ -20,7 +20,7 @@ All of this lives in `renderer.rs` (`TileBinner`, `Tile`, `render_tile`, `Render
   - `LoadOp::Clear` fills the tile.
   - `LoadOp::Load` copies the target's pixels and depth into the tile row by row (`blit_from`).
   - With `depth_load_op: None`, tiles have no depth buffer. `draw` and `draw_simd` reject a pipeline that tests or writes depth in such a pass by panicking on the calling thread, so `TileTarget`'s panic on a missing depth buffer states an invariant rather than a reachable failure.
-  - A `depth_load_op` of `Some(_)` on a target built without `with_depth()` panics earlier, on the calling thread, in `begin_render_pass` (`TileTarget::new`).
+  - A `depth_load_op` of `Some(_)` can't be written for a target without a depth buffer: its type comes from the target's depth attachment (see `buffers-and-colour.md`).
 
 ## Binning (`TileBinner::bin_command`)
 

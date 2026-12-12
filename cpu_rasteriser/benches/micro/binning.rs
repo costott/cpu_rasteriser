@@ -343,10 +343,7 @@ fn benchmark_tiles(c: &mut Criterion) {
     ];
     for (name, depth_load_op) in merge_cases {
         group.bench_function(name, |bench| {
-            let target = match depth_load_op {
-                Some(_) => RenderTarget::new(TARGET_EXTENT).with_depth(),
-                None => RenderTarget::new(TARGET_EXTENT),
-            };
+            let target = RenderTarget::new(TARGET_EXTENT).with_depth();
             let renderer = Renderer::new().expect("the available parallelism is known");
             iter_cycle(
                 bench,

@@ -479,7 +479,7 @@ struct BloomApp {
     // bloom_quarter:
     //     downsampled + blurred bloom_half
     // -------------------------------------------------------------------------
-    scene_target: RenderTarget,
+    scene_target: RenderTarget<Depth>,
     bright_target: RenderTarget,
     bloom_half: RenderTarget,
     bloom_quarter: RenderTarget,

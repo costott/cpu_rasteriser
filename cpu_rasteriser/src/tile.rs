@@ -25,9 +25,9 @@ impl TileTarget {
     ///
     /// Panics if `bounds` isn't a region of `render_target` (an inverted region is not one), or if
     /// `depth_load_op` is `Some` and `render_target` has no depth buffer.
-    pub(crate) fn new(
+    pub(crate) fn new<D: DepthAttachment>(
         bounds: Rect,
-        render_target: &RenderTarget,
+        render_target: &RenderTarget<D>,
         colour_load_op: &LoadOp<Colour>,
         depth_load_op: &Option<LoadOp<f32>>,
         pool: &mut TilePool,

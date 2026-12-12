@@ -1,3 +1,5 @@
+use std::convert::Infallible;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use threadpool::ThreadPool;
@@ -9,6 +11,21 @@ use crate::graphics::geometry_processing::GeometryProcessor;
 use crate::graphics::triangle::Triangle2D;
 use crate::prelude::*;
 use crate::tile::TileTarget;
+
+/// Seals [`DepthAttachment`] to [`NoDepth`] and [`Depth`], and holds what the renderer needs from
+/// each.
+mod sealed {
+    use crate::renderer::{DepthAttachment, LoadOp};
+
+    // No private type may appear in these signatures: rustc treats it as reachable from outside
+    // the crate and stops reporting its dead code.
+    pub trait Sealed {
+        /// Returns a pass's depth load operation as the one a depth buffer takes.
+        fn load_op(op: <Self as DepthAttachment>::LoadOp) -> LoadOp<f32>
+        where
+            Self: DepthAttachment;
+    }
+}
 
 /// The entry point for rendering: begins render passes that draw into a [`RenderTarget`].
 ///
@@ -118,17 +135,14 @@ impl Renderer {
     ///
     /// The descriptor's load operations set each attachment's starting contents for the pass:
     /// cleared, or the target's existing contents. With a `depth_load_op` of `None` the pass has
-    /// no depth buffer, and a depth buffer the target already has is left unchanged.
+    /// no depth buffer, and a depth buffer the target already has is left unchanged. A
+    /// `depth_load_op` of `Some` needs a target with a depth buffer, which the types require (see
+    /// [`DepthAttachment`]).
     ///
     /// The pass borrows the renderer and the target mutably, so only one pass can be active at a
     /// time and the target can't be read until the pass ends. Nothing is written to the target,
     /// clears included, until [`RenderPass::finish`]; dropping the pass without finishing it
     /// leaves the target unchanged.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `descriptor.depth_load_op` is `Some` and `target` has no depth buffer (it wasn't
-    /// created with [`RenderTarget::with_depth`]).
     ///
     /// # Examples
     ///
@@ -156,11 +170,11 @@ impl Renderer {
     /// # Ok(())
     /// # }
     /// ```
-    pub fn begin_render_pass<'renderer, 'target>(
+    pub fn begin_render_pass<'renderer, 'target, D: DepthAttachment>(
         &'renderer mut self,
-        target: &'target mut RenderTarget,
-        descriptor: RenderPassDescriptor,
-    ) -> RenderPass<'renderer, 'target> {
+        target: &'target mut RenderTarget<D>,
+        descriptor: RenderPassDescriptor<D>,
+    ) -> RenderPass<'renderer, 'target, D> {
         let tile_binner = TileBinner::new(
             target,
             &descriptor.colour_load_op,
@@ -177,7 +191,11 @@ impl Renderer {
         }
     }
 
-    fn render_tiles(&mut self, tile_binner: TileBinner, render_target: &mut RenderTarget) {
+    fn render_tiles<D: DepthAttachment>(
+        &mut self,
+        tile_binner: TileBinner,
+        render_target: &mut RenderTarget<D>,
+    ) {
         let (tx, rx) = std::sync::mpsc::channel();
 
         for tile in tile_binner.tiles {
@@ -197,22 +215,29 @@ impl Renderer {
         self.thread_pool.join();
     }
 
-    fn merge_tile(&mut self, tile: TileTarget, render_target: &mut RenderTarget) {
+    fn merge_tile<D: DepthAttachment>(
+        &mut self,
+        tile: TileTarget,
+        render_target: &mut RenderTarget<D>,
+    ) {
         let bounds = tile.bounds();
-        let (framebuffer, depthbuffer) = tile.into_buffers();
+        let (tile_framebuffer, tile_depthbuffer) = tile.into_buffers();
 
         let (x, y) = (bounds.min_x as usize, bounds.min_y as usize);
-        let size = framebuffer.extent();
+        let size = tile_framebuffer.extent();
 
         render_target
             .framebuffer
-            .blit_from((x, y), &framebuffer, (0, 0), size);
+            .blit_from((x, y), &tile_framebuffer, (0, 0), size);
 
-        if let (Some(dst), Some(src)) = (render_target.depthbuffer.as_mut(), depthbuffer.as_ref()) {
+        if let (Some(dst), Some(src)) = (
+            render_target.depthbuffer.as_mut(),
+            tile_depthbuffer.as_ref(),
+        ) {
             dst.blit_from((x, y), src, (0, 0), size);
         }
 
-        self.tile_pool.recycle(framebuffer, depthbuffer);
+        self.tile_pool.recycle(tile_framebuffer, tile_depthbuffer);
     }
 }
 /// Tile machinery for the benchmarks.
@@ -226,7 +251,11 @@ impl Renderer {
 
     /// Merges a rendered tile into `render_target` and recycles its buffers into the renderer's
     /// pool, as a render pass does for each tile.
-    pub fn merge_rendered_tile(&mut self, tile: TileTarget, render_target: &mut RenderTarget) {
+    pub fn merge_rendered_tile<D: DepthAttachment>(
+        &mut self,
+        tile: TileTarget,
+        render_target: &mut RenderTarget<D>,
+    ) {
         self.merge_tile(tile, render_target);
     }
 }
@@ -255,6 +284,9 @@ pub fn render_tile(tile: Tile) -> TileTarget {
 
 /// The destination of a render pass: a colour buffer and an optional depth buffer.
 ///
+/// Whether there is a depth buffer is part of the target's type: `D` is [`NoDepth`], the default,
+/// or [`Depth`] (see [`DepthAttachment`]).
+///
 /// Render into a target with [`Renderer::begin_render_pass`], then read the result back with
 /// [`RenderTarget::pixels`] or [`RenderTarget::pixels_u32`] (or their allocation-free forms).
 /// Pixels are addressed from the top-left corner, row by row. The colour buffer holds
@@ -272,10 +304,13 @@ pub fn render_tile(tile: Tile) -> TileTarget {
 /// assert_eq!(target.extent(), Extent::new(320, 180));
 /// assert!(target.pixels().iter().all(|&pixel| pixel == Colour::BLACK));
 /// ```
-pub struct RenderTarget {
+pub struct RenderTarget<D: DepthAttachment = NoDepth> {
     framebuffer: FrameBuffer,
+    /// `Some` exactly when `D` is [`Depth`].
     depthbuffer: Option<DepthBuffer>,
+    attachment: PhantomData<D>,
 }
+/// Making a target.
 impl RenderTarget {
     /// Creates a target of the given size with a colour buffer and no depth buffer.
     ///
@@ -289,25 +324,27 @@ impl RenderTarget {
         Self {
             framebuffer: FrameBuffer::new(extent.width, extent.height),
             depthbuffer: None,
+            attachment: PhantomData,
         }
     }
 
     /// Adds a depth buffer of the same size, with every depth set to 1.0 (the far plane).
     ///
-    /// A target needs a depth buffer for any pass whose
-    /// [`RenderPassDescriptor::depth_load_op`] is `Some`.
-    ///
     /// # Examples
     ///
     /// See [`RenderTarget`].
-    pub fn with_depth(mut self) -> Self {
-        self.depthbuffer = Some(DepthBuffer::new(
-            self.framebuffer.width(),
-            self.framebuffer.height(),
-        ));
-        self
-    }
+    pub fn with_depth(self) -> RenderTarget<Depth> {
+        let depthbuffer = DepthBuffer::new(self.framebuffer.width(), self.framebuffer.height());
 
+        RenderTarget {
+            framebuffer: self.framebuffer,
+            depthbuffer: Some(depthbuffer),
+            attachment: PhantomData,
+        }
+    }
+}
+/// Reading and resizing a target, with or without a depth buffer.
+impl<D: DepthAttachment> RenderTarget<D> {
     /// Returns a copy of the pixels, row by row from the top-left corner.
     ///
     /// The result has `width * height` elements, and the pixel at `(x, y)` is at index
@@ -472,7 +509,7 @@ impl RenderTarget {
         self.depthbuffer.as_ref()
     }
 }
-impl std::fmt::Debug for RenderTarget {
+impl<D: DepthAttachment> std::fmt::Debug for RenderTarget<D> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RenderTarget")
             .field("extent", &self.extent())
@@ -481,7 +518,130 @@ impl std::fmt::Debug for RenderTarget {
     }
 }
 
+/// Whether a [`RenderTarget`] has a depth buffer, as a type: [`Depth`] or [`NoDepth`].
+///
+/// A `RenderTarget<D>` is drawn to by a [`RenderPass<D>`] described by a
+/// [`RenderPassDescriptor<D>`], whose depth load operation is an `Option<D::LoadOp>`: `Some` or
+/// `None` for a target with a depth buffer, only `None` for a target without one.
+///
+/// [`RenderTarget::new`] makes a `RenderTarget<NoDepth>`, and [`RenderTarget::with_depth`] a
+/// `RenderTarget<Depth>`. `D` defaults to [`NoDepth`]. The trait is sealed: only [`NoDepth`] and
+/// [`Depth`] implement it.
+///
+/// A pipeline that tests or writes depth, drawn in a pass without depth, panics at the draw call
+/// (see [`RenderPass::draw`]).
+///
+/// # Examples
+///
+/// Code that works with either kind of target is generic over `D`:
+///
+/// ```
+/// use cpu_rasteriser::prelude::*;
+///
+/// /// Fills the colour buffer of `target`, leaving any depth buffer as it is.
+/// fn fill<D: DepthAttachment>(
+///     renderer: &mut Renderer,
+///     target: &mut RenderTarget<D>,
+///     colour: Colour,
+/// ) {
+///     let viewport = Viewport::full(&target.extent());
+///     let pass = renderer.begin_render_pass(
+///         target,
+///         RenderPassDescriptor {
+///             viewport,
+///             colour_load_op: LoadOp::Clear(colour),
+///             depth_load_op: None,
+///         },
+///     );
+///     pass.finish();
+/// }
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let mut renderer = Renderer::new()?;
+/// let mut flat = RenderTarget::new(Extent::new(4, 4));
+/// let mut deep = RenderTarget::new(Extent::new(4, 4)).with_depth();
+///
+/// fill(&mut renderer, &mut flat, Colour::RED);
+/// fill(&mut renderer, &mut deep, Colour::RED);
+///
+/// assert_eq!(flat.pixels(), deep.pixels());
+/// # Ok(())
+/// # }
+/// ```
+///
+/// A depth load operation for a target without a depth buffer doesn't compile:
+///
+/// ```compile_fail
+/// use cpu_rasteriser::prelude::*;
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let mut renderer = Renderer::new()?;
+/// let extent = Extent::new(4, 4);
+/// let mut target = RenderTarget::new(extent); // no `with_depth()`
+///
+/// let pass = renderer.begin_render_pass(
+///     &mut target,
+///     RenderPassDescriptor {
+///         viewport: Viewport::full(&extent),
+///         colour_load_op: LoadOp::Clear(Colour::BLACK),
+///         depth_load_op: Some(LoadOp::Clear(1.0)), // mismatched types
+///     },
+/// );
+/// # Ok(())
+/// # }
+/// ```
+pub trait DepthAttachment: sealed::Sealed + Copy + std::fmt::Debug + Eq + Send + Sync {
+    /// The depth load operation of a pass on such a target: [`LoadOp<f32>`] for [`Depth`], and
+    /// [`Infallible`], which has no values, for [`NoDepth`].
+    type LoadOp: Copy + std::fmt::Debug + PartialEq + Send + Sync;
+}
+
+/// Marks a [`RenderTarget`] without a depth buffer, the default. See [`DepthAttachment`].
+///
+/// # Examples
+///
+/// ```
+/// use cpu_rasteriser::prelude::*;
+///
+/// let target: RenderTarget<NoDepth> = RenderTarget::new(Extent::new(4, 2));
+/// # let _ = target;
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoDepth;
+impl DepthAttachment for NoDepth {
+    type LoadOp = Infallible;
+}
+impl sealed::Sealed for NoDepth {
+    fn load_op(op: Infallible) -> LoadOp<f32> {
+        match op {}
+    }
+}
+
+/// Marks a [`RenderTarget`] with a depth buffer. See [`DepthAttachment`].
+///
+/// # Examples
+///
+/// ```
+/// use cpu_rasteriser::prelude::*;
+///
+/// let target: RenderTarget<Depth> = RenderTarget::new(Extent::new(4, 2)).with_depth();
+/// # let _ = target;
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Depth;
+impl DepthAttachment for Depth {
+    type LoadOp = LoadOp<f32>;
+}
+impl sealed::Sealed for Depth {
+    fn load_op(op: LoadOp<f32>) -> LoadOp<f32> {
+        op
+    }
+}
+
 /// The configuration of a render pass, passed to [`Renderer::begin_render_pass`].
+///
+/// `D` is the depth attachment of the target the pass draws into (see [`DepthAttachment`]),
+/// inferred from that target. A descriptor not passed to a pass names it, as below.
 ///
 /// # Examples
 ///
@@ -493,7 +653,7 @@ impl std::fmt::Debug for RenderTarget {
 ///
 /// let target = RenderTarget::new(Extent::new(640, 360)).with_depth();
 ///
-/// let descriptor = RenderPassDescriptor {
+/// let descriptor: RenderPassDescriptor<Depth> = RenderPassDescriptor {
 ///     viewport: Viewport::full(&target.extent()),
 ///     colour_load_op: LoadOp::Clear(Colour::BLACK),
 ///     depth_load_op: Some(LoadOp::Clear(1.0)),
@@ -501,18 +661,18 @@ impl std::fmt::Debug for RenderTarget {
 /// # let _ = descriptor;
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RenderPassDescriptor {
+pub struct RenderPassDescriptor<D: DepthAttachment = NoDepth> {
     /// The region of the target, in pixels, that normalised device coordinates map onto.
     pub viewport: Viewport,
     /// How the target's colour buffer is initialised at the start of the pass.
     pub colour_load_op: LoadOp<Colour>,
     /// How the target's depth buffer is initialised, or `None` for a pass without depth.
     ///
-    /// `Some` requires a target with a depth buffer ([`RenderTarget::with_depth`]). With `None`,
-    /// pipelines drawn in the pass must not test or write depth, and the target's depth buffer, if
-    /// it has one, is left unchanged. For ordinary depth testing, clear with `LoadOp::Clear(1.0)`,
-    /// the far plane (see [`DepthState`]).
-    pub depth_load_op: Option<LoadOp<f32>>,
+    /// `Some` needs a target with a depth buffer ([`RenderTarget::with_depth`]). With `None`,
+    /// pipelines drawn in the pass must not test or write depth, and the target's depth buffer,
+    /// if it has one, is left unchanged. For ordinary depth testing, clear with
+    /// `LoadOp::Clear(1.0)`, the far plane (see [`DepthState`]).
+    pub depth_load_op: Option<D::LoadOp>,
 }
 
 /// How a render pass initialises an attachment (the colour or depth buffer) before drawing.
@@ -1469,6 +1629,9 @@ impl BlendState {
 /// geometry of every draw call must outlive. Dropping a pass without calling
 /// [`RenderPass::finish`] discards its draws and leaves the target unchanged.
 ///
+/// `D` is the target's [`DepthAttachment`]. A function that draws into any pass is generic over it:
+/// `fn draw_scene<D: DepthAttachment>(pass: &mut RenderPass<'_, '_, D>)`.
+///
 /// # Examples
 ///
 /// Two draws over the same pixels: the second, submitted later, is visible.
@@ -1524,17 +1687,17 @@ impl BlendState {
 /// # Ok(())
 /// # }
 /// ```
-pub struct RenderPass<'renderer, 'pass> {
+pub struct RenderPass<'renderer, 'pass, D: DepthAttachment = NoDepth> {
     renderer: &'renderer mut Renderer,
 
-    render_target: &'pass mut RenderTarget,
-    descriptor: RenderPassDescriptor,
+    render_target: &'pass mut RenderTarget<D>,
+    descriptor: RenderPassDescriptor<D>,
 
     queued_draws: Vec<Box<dyn RenderPassCommand + 'pass>>,
 
     tile_binner: TileBinner,
 }
-impl<'renderer, 'pass> RenderPass<'renderer, 'pass> {
+impl<'renderer, 'pass, D: DepthAttachment> RenderPass<'renderer, 'pass, D> {
     /// Queues a draw call that renders `draw_call`'s geometry with a [`Pipeline`].
     ///
     /// `vertex_uniforms` is passed to the pipeline's vertex shader for every vertex of the draw;
@@ -1759,7 +1922,7 @@ impl<'renderer, 'pass> RenderPass<'renderer, 'pass> {
             .render_tiles(self.tile_binner, self.render_target);
     }
 }
-impl std::fmt::Debug for RenderPass<'_, '_> {
+impl<D: DepthAttachment> std::fmt::Debug for RenderPass<'_, '_, D> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RenderPass")
             .field("render_target", &self.render_target)
@@ -2176,16 +2339,14 @@ impl TileBinner {
 
     /// Creates the tiles covering `render_target`, each seeded by the load operations and
     /// taking its buffers from `pool`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `depth_load_op` is `Some` and `render_target` has no depth buffer.
-    pub fn new(
-        render_target: &RenderTarget,
+    pub fn new<D: DepthAttachment>(
+        render_target: &RenderTarget<D>,
         colour_load_op: &LoadOp<Colour>,
-        depth_load_op: &Option<LoadOp<f32>>,
+        depth_load_op: &Option<D::LoadOp>,
         pool: &mut TilePool,
     ) -> Self {
+        let depth_load_op = depth_load_op.map(D::load_op);
+
         let tiles_x = render_target.width().div_ceil(Self::TILE_SIZE as usize);
 
         let tiles_y = render_target.height().div_ceil(Self::TILE_SIZE as usize);
@@ -2208,7 +2369,7 @@ impl TileBinner {
                         bounds,
                         render_target,
                         colour_load_op,
-                        depth_load_op,
+                        &depth_load_op,
                         pool,
                     ),
                     commands: Vec::new(),
@@ -2353,6 +2514,16 @@ mod tests {
         }
     }
 
+    /// Fills every fragment with the draw call's colour.
+    struct ColourFragmentShader;
+    impl FragmentShader<f32> for ColourFragmentShader {
+        type Uniforms = Colour;
+
+        fn shade(&self, _: f32, colour: &Colour) -> Colour {
+            *colour
+        }
+    }
+
     #[derive(Interpolate, SimdInterpolate)]
     struct SimdVaryings {
         value: f32,
@@ -2378,10 +2549,10 @@ mod tests {
         }
     }
 
-    fn no_depth_buffer_pass<'r, 't>(
+    fn no_depth_buffer_pass<'r, 't, D: DepthAttachment>(
         renderer: &'r mut Renderer,
-        target: &'t mut RenderTarget,
-    ) -> RenderPass<'r, 't> {
+        target: &'t mut RenderTarget<D>,
+    ) -> RenderPass<'r, 't, D> {
         let extent = target.extent();
         renderer.begin_render_pass(
             target,
@@ -2391,6 +2562,43 @@ mod tests {
                 depth_load_op: None,
             },
         )
+    }
+
+    /// Draws a triangle covering the whole of `target`, all at `depth`, in one pass.
+    fn draw_covering(
+        renderer: &mut Renderer,
+        target: &mut RenderTarget<Depth>,
+        depth_load_op: Option<LoadOp<f32>>,
+        depth: f32,
+        colour: Colour,
+    ) {
+        let depth_state = match depth_load_op {
+            Some(_) => DepthState::DEFAULT,
+            None => DepthState::DISABLED,
+        };
+        let pipeline = Pipeline::new(PassThroughVertexShader, ColourFragmentShader)
+            .with_depth_state(depth_state);
+        let triangle = [
+            Vec4::new(-1.0, -1.0, depth, 1.0),
+            Vec4::new(3.0, -1.0, depth, 1.0),
+            Vec4::new(-1.0, 3.0, depth, 1.0),
+        ];
+        let extent = target.extent();
+
+        let mut pass = renderer.begin_render_pass(
+            target,
+            RenderPassDescriptor {
+                viewport: Viewport::full(&extent),
+                colour_load_op: LoadOp::Load,
+                depth_load_op,
+            },
+        );
+        pass.draw(
+            &pipeline,
+            DrawCall::new(&triangle, &[0, 1, 2], PrimitiveMode::TRIANGLES, colour),
+            (),
+        );
+        pass.finish();
     }
 
     #[test]
@@ -2445,6 +2653,41 @@ mod tests {
         pass.finish();
 
         assert!(target.pixels().contains(&Colour::WHITE));
+    }
+
+    #[test]
+    fn a_targets_depth_carries_between_passes_and_a_pass_without_depth_leaves_it() {
+        let mut renderer = Renderer::new().unwrap();
+        // Larger than one tile, so that depths are loaded and merged at a tile offset.
+        let mut target = RenderTarget::new(Extent::new(100, 70)).with_depth();
+
+        draw_covering(
+            &mut renderer,
+            &mut target,
+            Some(LoadOp::Clear(1.0)),
+            0.0,
+            Colour::RED,
+        );
+        draw_covering(&mut renderer, &mut target, None, 0.5, Colour::GREEN);
+        assert!(target.pixels().iter().all(|&pixel| pixel == Colour::GREEN));
+
+        draw_covering(
+            &mut renderer,
+            &mut target,
+            Some(LoadOp::Load),
+            0.25,
+            Colour::BLUE,
+        );
+        assert!(target.pixels().iter().all(|&pixel| pixel == Colour::GREEN));
+
+        draw_covering(
+            &mut renderer,
+            &mut target,
+            Some(LoadOp::Load),
+            -0.5,
+            Colour::BLUE,
+        );
+        assert!(target.pixels().iter().all(|&pixel| pixel == Colour::BLUE));
     }
 
     #[test]

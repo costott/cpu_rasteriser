@@ -13,7 +13,7 @@ sources:
   - engine/src/loaders/obj.rs
   - engine/src/loaders/mtl.rs
   - README.md
-verified: 031cdee
+verified: 15526e2
 ---
 
 # Design decisions
@@ -24,6 +24,7 @@ Decisions whose reasoning isn't obvious from the current code. Each entry gives 
   - Their buffers come from a pool that persists across passes, so a warm pass allocates none.
   - A tile's bounds and buffers form one type, `TileTarget`, which keeps the buffers its bounds in size. The SIMD command's unchecked accesses then have one local obligation, a position inside the bounds, which the rasteriser meets; a precondition on the sizes of separately passed buffers would fall on every caller of `RasterCommand::rasterise` instead. *Evidence:* `cpu_rasteriser/src/tile.rs`.
 - **`RenderTarget` holds no sampling state.** A render target is its framebuffer and depth buffer; it offers allocation-free reads (`write_pixels`, `write_pixels_u32`) and nothing shaped around one use. Reusing texture storage across frames is a texture concern, so it is part of `engine`'s `Texture` (`from_render_target`, `update_from`): a texture whose pixels come from a render target, not a separate type. *Evidence:* the commit that introduced `RenderTarget::write_pixels`.
+- **Whether a target has depth is part of its type.** `RenderTarget<D>` and `RenderPassDescriptor<D>` share a sealed `DepthAttachment`, so a depth load operation for a target without a depth buffer doesn't compile. The load operation stays on the descriptor rather than following from the target, because a pass on a target with depth may do without it. A pass takes no depth buffer of its own, which could differ in size from the colour buffer. `RenderPass<D>` carries the target's attachment, not whether the pass uses depth, so a pipeline that uses depth in a pass without it is still rejected at the draw call; stating that in types would need the load operation's presence in the pass's type and a depth parameter on `Pipeline`, `SimdPipeline` and the draw methods. *Evidence:* the rustdoc on `DepthAttachment`; `engine/examples/bloom.rs`, which does without depth on a target that has it.
 - **Raster commands are `Arc`-shared across tiles.** This avoids cloning triangles, shaders and uniforms into every overlapping tile. *Evidence:* `d1a643a` "Optimize tile command storage with Arc".
 - **Draw commands are type-erased (`Box<dyn RenderPassCommand>`)** so one pass can contain draws from pipelines with different shader types, scalar and SIMD. *Evidence:* the rustdoc on `RenderPassCommand`; README "multiple pipelines per render pass".
 - **Shaders are generic traits with associated types,** not runtime-configurable shading. This gives compile-time type safety between vertex output and fragment input. *Evidence:* README "Generic Shader Pipeline Architecture", which credits the `black` project as inspiration.

@@ -25,26 +25,21 @@ impl Implementation {
 pub(crate) struct Frame<'a> {
     workload: &'a Workload,
     renderer: Renderer,
-    target: RenderTarget,
+    /// Has a depth buffer for every workload; only the passes of one with depth use it.
+    target: RenderTarget<Depth>,
     pipeline: AnyPipeline,
 }
 impl<'a> Frame<'a> {
     pub(crate) fn new(workload: &'a Workload, implementation: Implementation) -> Self {
-        let target = RenderTarget::new(workload.extent);
-
         Self {
             workload,
             renderer: Renderer::new().expect("the available parallelism is known"),
-            target: if workload.variant.depth() {
-                target.with_depth()
-            } else {
-                target
-            },
+            target: RenderTarget::new(workload.extent).with_depth(),
             pipeline: AnyPipeline::new(workload, implementation),
         }
     }
 
-    pub(crate) fn target(&self) -> &RenderTarget {
+    pub(crate) fn target(&self) -> &RenderTarget<Depth> {
         &self.target
     }
 
