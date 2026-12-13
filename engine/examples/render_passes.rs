@@ -63,7 +63,7 @@ impl VertexShader for PhongVertexShader {
 #[derive(Clone)]
 struct PhongFragmentUniforms {
     scene: Arc<SceneUniforms>,
-    material: Material,
+    material: Arc<Material>,
 }
 
 struct PhongFragmentShader;
@@ -477,8 +477,7 @@ impl MultipassApp {
             .with_specular(Colour::from_u32(0xffffff))
             .with_shininess(64.0);
 
-        teapot.materials = vec![material];
-        teapot.meshes[0].material_index = Some(0);
+        teapot.meshes[0].material = Some(Arc::new(material));
 
         // ---------------------------------------------------------------------
         // Fullscreen quad
@@ -655,16 +654,12 @@ impl Application for MultipassApp {
 
         self.teapot
             .draw_to_render_pass(&mut pass, &self.teapot_pipeline, uniforms, |mesh| {
-                let material = self
-                    .teapot
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned()
-                    .expect("teapot mesh should have a material");
-
                 PhongFragmentUniforms {
                     scene: scene.clone(),
-                    material,
+                    material: mesh
+                        .material
+                        .clone()
+                        .expect("teapot mesh should have a material"),
                 }
             });
 

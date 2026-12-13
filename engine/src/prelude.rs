@@ -13,13 +13,10 @@
 //! use cpu_rasteriser::prelude::*;
 //! use engine::prelude::*;
 //!
-//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let cube = Mesh::cube(Colour::WHITE, None);
 //! let transform = ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE);
-//! let model = Model::new(vec![cube], Vec::new(), transform)?;
+//! let model = Model::new(vec![cube], transform);
 //! assert_eq!(model.meshes.len(), 1);
-//! # Ok(())
-//! # }
 //! ```
 
 pub use crate::app::*;

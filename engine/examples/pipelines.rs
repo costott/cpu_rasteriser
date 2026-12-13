@@ -122,7 +122,7 @@ struct SceneUniforms {
 
 struct PhongFragmentUniforms {
     scene: std::sync::Arc<SceneUniforms>,
-    material: Option<Material>,
+    material: Option<std::sync::Arc<Material>>,
 }
 
 struct PhongFragmentShader;
@@ -234,24 +234,21 @@ impl PipelinesApp {
             .with_diffuse(Colour::from_u32(0x8b7500))
             .with_specular(Colour::from_u32(0xffffff))
             .with_shininess(21.8);
-        phong_teapot.materials = vec![polished_brass];
-        phong_teapot.meshes[0].material_index = Some(0);
+        phong_teapot.meshes[0].material = Some(std::sync::Arc::new(polished_brass));
 
         let alpha_material = Material::new("Transparent Red".to_string())
             .with_ambient(Colour::new(0.15, 0.0, 0.0, 0.5))
             .with_diffuse(Colour::new(1.0, 0.05, 0.05, 0.5))
             .with_specular(Colour::new(1.0, 0.2, 0.2, 0.5))
             .with_shininess(32.0);
-        alpha_teapot.materials = vec![alpha_material];
-        alpha_teapot.meshes[0].material_index = Some(0);
+        alpha_teapot.meshes[0].material = Some(std::sync::Arc::new(alpha_material));
 
         let additive_material = Material::new("Additive Blue".to_string())
             .with_ambient(Colour::new(0.0, 0.05, 0.15, 0.6))
             .with_diffuse(Colour::new(0.0, 0.4, 1.0, 0.6))
             .with_specular(Colour::new(0.2, 0.7, 1.0, 0.6))
             .with_shininess(32.0);
-        additive_teapot.materials = vec![additive_material];
-        additive_teapot.meshes[0].material_index = Some(0);
+        additive_teapot.meshes[0].material = Some(std::sync::Arc::new(additive_material));
 
         Ok(Self {
             camera,
@@ -350,11 +347,7 @@ impl Application for PipelinesApp {
             phong_vertex_uniforms.clone(),
             |mesh| PhongFragmentUniforms {
                 scene: scene_uniforms.clone(),
-                material: self
-                    .phong_teapot
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned(),
+                material: mesh.material.clone(),
             },
         );
 
@@ -367,11 +360,7 @@ impl Application for PipelinesApp {
             },
             |mesh| PhongFragmentUniforms {
                 scene: scene_uniforms.clone(),
-                material: self
-                    .alpha_teapot
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned(),
+                material: mesh.material.clone(),
             },
         );
 
@@ -384,11 +373,7 @@ impl Application for PipelinesApp {
             },
             |mesh| PhongFragmentUniforms {
                 scene: scene_uniforms.clone(),
-                material: self
-                    .additive_teapot
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned(),
+                material: mesh.material.clone(),
             },
         );
 

@@ -56,7 +56,7 @@ struct SceneUniforms {
 
 struct FragmentUniforms {
     scene: Arc<SceneUniforms>,
-    material: Option<Material>,
+    material: Option<Arc<Material>>,
 }
 
 struct PhongFragmentShader;
@@ -197,11 +197,7 @@ impl Application for TexturedCubeApp {
             .draw_to_render_pass(&mut pass, &self.phong_pipeline, vertex_uniforms, |mesh| {
                 FragmentUniforms {
                     scene: scene_uniforms.clone(),
-                    material: self
-                        .cube
-                        .materials
-                        .get(mesh.material_index.unwrap())
-                        .cloned(),
+                    material: mesh.material.clone(),
                 }
             });
 

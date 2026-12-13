@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use cpu_rasteriser::prelude::*;
 
@@ -19,17 +20,21 @@ use crate::prelude::*;
 ///   from 1, into the attributes defined so far. Faces with more than three vertices are split
 ///   into a fan of triangles from the first vertex, which is correct for convex faces.
 /// - `o` and `g` start a new mesh.
-/// - `mtllib path` loads a material library with [`load_mtl`]. The path is a single value,
-///   relative to the OBJ file's directory.
-/// - `usemtl name` gives the faces that follow the named material, from a library loaded by an
-///   earlier `mtllib`. They form a new mesh.
+/// - `mtllib path...` loads one or more material libraries with [`load_mtl`]. Each path is a
+///   single value, relative to the OBJ file's directory. Where a material name is defined more
+///   than once, the first definition is used, taking the libraries in the order they are named.
+/// - `usemtl name` starts a new mesh, and gives the faces that follow the named material, from a
+///   library named by an earlier `mtllib`, until the next `usemtl`, whatever `o` and `g`
+///   statements come between.
 /// - Lines whose first value is `#` are comments.
 ///
 /// Other statements, including smoothing groups (`s`) and lines (`l`), are skipped with a
-/// warning on standard error. So is a `usemtl` naming a material no library defines.
+/// warning on standard error. A `usemtl` naming a material no library defines warns too, and
+/// the faces that follow it have no material.
 ///
 /// Each mesh stores a vertex once per distinct `v/vt/vn` combination, and every vertex is
-/// white. The model's transform is the identity.
+/// white. Meshes given the same material share it, and a material no face uses isn't part of
+/// the model. The model's transform is the identity.
 ///
 /// # Errors
 ///
@@ -44,8 +49,8 @@ use crate::prelude::*;
 ///   `v//vn` aren't supported.
 /// - [`ObjError::IndexOutOfBounds`] if a face index is 0 or greater than the number of
 ///   attributes of its kind defined before the face.
-/// - [`ObjError::MaterialLibrary`] if [`load_mtl`] fails for an `mtllib` statement.
-/// - [`ObjError::Model`] if the meshes and materials don't form a valid [`Model`].
+/// - [`ObjError::MaterialLibrary`] if [`load_mtl`] fails for a library an `mtllib` statement
+///   names. The error holds the library's path.
 ///
 /// # Examples
 ///
@@ -57,10 +62,9 @@ use crate::prelude::*;
 ///
 /// let model = load_obj("../assets/cube/cube.obj")?;
 ///
-/// assert_eq!(model.materials.len(), 6);
 /// assert_eq!(model.meshes.len(), 6);
 /// let first = &model.meshes[0];
-/// assert_eq!(model.materials[first.material_index.unwrap()].name, "Red");
+/// assert_eq!(first.material.as_ref().expect("the face has a material").name, "Red");
 /// // A square face, as two triangles.
 /// assert_eq!((first.vertices.len(), first.indices.len()), (4, 6));
 /// # Ok(())
@@ -75,15 +79,6 @@ use crate::prelude::*;
 /// let error = load_obj("missing.obj").unwrap_err();
 /// assert!(matches!(error, ObjError::Io { .. }));
 /// ```
-///
-/// # Known issues
-///
-/// - Only one material library is kept: each `mtllib` replaces the materials loaded before it and
-///   reads only its first file name. Meshes can then get the wrong material, or loading fails with
-///   [`ObjError::Model`], which nothing else causes
-///   ([#44](https://github.com/costott/cpu_rasteriser/issues/44)).
-/// - An `o` or `g` after faces drops the material in force, so the faces that follow have no
-///   material until the next `usemtl` ([#54](https://github.com/costott/cpu_rasteriser/issues/54)).
 pub fn load_obj(file_path: impl AsRef<std::path::Path>) -> Result<Model<ObjVertex>, ObjError> {
     let obj_data = std::fs::read_to_string(&file_path).map_err(|source| ObjError::Io {
         path: file_path.as_ref().to_path_buf(),
@@ -93,12 +88,10 @@ pub fn load_obj(file_path: impl AsRef<std::path::Path>) -> Result<Model<ObjVerte
     let mut positions: Vec<Vec3> = Vec::new();
     let mut texcoords: Vec<Vec2> = Vec::new();
     let mut normals: Vec<Vec3> = Vec::new();
-    let mut materials: Vec<Material> = Vec::new();
+    let mut materials: HashMap<String, Arc<Material>> = HashMap::new();
 
     let mut obj_meshes: Vec<ObjMesh> = Vec::new();
     let mut current_mesh = ObjMesh::empty();
-
-    let mut material_map: HashMap<String, usize> = HashMap::new();
 
     for (line_index, line) in obj_data.lines().enumerate() {
         let line_number = line_index + 1;
@@ -197,23 +190,26 @@ pub fn load_obj(file_path: impl AsRef<std::path::Path>) -> Result<Model<ObjVerte
                 finish_current_mesh(&mut current_mesh, &mut obj_meshes);
             }
             "mtllib" => {
-                let Some(mtl_path) = parts.get(1) else {
+                if parts.len() < 2 {
                     return Err(missing_values());
-                };
-                let mtl_path = std::path::Path::new(mtl_path);
-                let mtl_full_path = if let Some(parent) = file_path.as_ref().parent() {
-                    parent.join(mtl_path)
-                } else {
-                    mtl_path.to_path_buf()
-                };
-                materials =
-                    load_mtl(&mtl_full_path).map_err(|source| ObjError::MaterialLibrary {
-                        line: line_number,
-                        source,
-                    })?;
+                }
+                for &library in &parts[1..] {
+                    let library_path = match file_path.as_ref().parent() {
+                        Some(parent) => parent.join(library),
+                        None => PathBuf::from(library),
+                    };
+                    let library =
+                        load_mtl(&library_path).map_err(|source| ObjError::MaterialLibrary {
+                            line: line_number,
+                            path: library_path,
+                            source: Box::new(source),
+                        })?;
 
-                for (i, material) in materials.iter().enumerate() {
-                    material_map.insert(material.name.clone(), i);
+                    for material in library {
+                        materials
+                            .entry(material.name.clone())
+                            .or_insert_with(|| Arc::new(material));
+                    }
                 }
             }
             "usemtl" => {
@@ -223,9 +219,8 @@ pub fn load_obj(file_path: impl AsRef<std::path::Path>) -> Result<Model<ObjVerte
 
                 finish_current_mesh(&mut current_mesh, &mut obj_meshes);
 
-                if let Some(&material_index) = material_map.get(material_name) {
-                    current_mesh.material_index = Some(material_index);
-                } else {
+                current_mesh.material = materials.get(material_name).cloned();
+                if current_mesh.material.is_none() {
                     eprintln!("Warning: Material '{}' not found", material_name);
                 }
             }
@@ -240,15 +235,11 @@ pub fn load_obj(file_path: impl AsRef<std::path::Path>) -> Result<Model<ObjVerte
 
     let meshes = obj_meshes
         .into_iter()
-        .map(|obj_mesh| Mesh::new(obj_mesh.vertices, obj_mesh.indices, obj_mesh.material_index))
+        .map(|obj_mesh| Mesh::new(obj_mesh.vertices, obj_mesh.indices, obj_mesh.material))
         .collect();
 
-    let model = Model::new(
-        meshes,
-        materials,
-        ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE),
-    )?;
-    Ok(model)
+    let transform = ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE);
+    Ok(Model::new(meshes, transform))
 }
 
 /// Looks up an OBJ index, which counts from 1.
@@ -258,16 +249,18 @@ fn one_based<T>(values: &[T], index: u32) -> Option<&T> {
 
 fn finish_current_mesh(current_mesh: &mut ObjMesh, obj_meshes: &mut Vec<ObjMesh>) {
     if !current_mesh.vertices.is_empty() || !current_mesh.indices.is_empty() {
-        obj_meshes.push(current_mesh.clone());
-        *current_mesh = ObjMesh::empty();
+        let next_mesh = ObjMesh {
+            material: current_mesh.material.clone(),
+            ..ObjMesh::empty()
+        };
+        obj_meshes.push(std::mem::replace(current_mesh, next_mesh));
     }
 }
 
-#[derive(Clone)]
 struct ObjMesh {
     vertices: Vec<ObjVertex>,
     indices: Vec<u32>,
-    material_index: Option<usize>,
+    material: Option<Arc<Material>>,
 
     vertex_map: HashMap<(u32, u32, u32), u32>, // (position_index, texcoord_index, normal_index) -> vertex_index
 }
@@ -276,7 +269,7 @@ impl ObjMesh {
         Self {
             vertices: Vec::new(),
             indices: Vec::new(),
-            material_index: None,
+            material: None,
             vertex_map: HashMap::new(),
         }
     }
@@ -322,9 +315,8 @@ impl std::fmt::Display for ObjAttribute {
 /// number, where there is one, and doesn't include the cause, such as
 /// `line 12: position index 9 is out of bounds`. The cause is the
 /// [`source`](std::error::Error::source): the [`std::io::Error`] for [`ObjError::Io`], the
-/// [`std::num::ParseFloatError`] for [`ObjError::InvalidNumber`], the [`MtlError`] for
-/// [`ObjError::MaterialLibrary`], and the [`ModelError`] for [`ObjError::Model`]. The other
-/// variants have no source.
+/// [`std::num::ParseFloatError`] for [`ObjError::InvalidNumber`], and the [`MtlError`] for
+/// [`ObjError::MaterialLibrary`]. The other variants have no source.
 ///
 /// # Examples
 ///
@@ -347,7 +339,8 @@ impl std::fmt::Display for ObjAttribute {
 ///     message += &format!(": {cause}");
 ///     source = cause.source();
 /// }
-/// assert!(message.starts_with("line 1: failed to load the material library: failed to read"));
+/// assert!(message.starts_with("line 1: failed to load the material library `"));
+/// assert!(message.contains("missing.mtl`: failed to read"));
 /// ```
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -399,18 +392,17 @@ pub enum ObjError {
         /// The index as written, counting from 1.
         index: u32,
     },
-    /// The material library named by an `mtllib` statement couldn't be loaded.
-    #[error("line {line}: failed to load the material library")]
+    /// A material library named by an `mtllib` statement couldn't be loaded.
+    #[error("line {line}: failed to load the material library `{}`", path.display())]
     MaterialLibrary {
         /// The `mtllib` statement's line.
         line: usize,
+        /// The library's path: the name the statement gives, joined to the OBJ file's directory.
+        path: PathBuf,
         /// Why the library couldn't be loaded.
         #[source]
-        source: MtlError,
+        source: Box<MtlError>,
     },
-    /// The loaded meshes and materials don't form a valid model.
-    #[error("the loaded model is invalid")]
-    Model(#[from] ModelError),
 }
 impl ObjError {
     fn from_values(error: ValuesError, line: usize, keyword: &str) -> Self {
@@ -433,6 +425,33 @@ mod tests {
     use std::error::Error;
 
     use super::*;
+
+    /// Positions, a texture coordinate, and a normal for [`TRIANGLE`].
+    const ATTRIBUTES: &str = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvn 0 0 1\n";
+    const TRIANGLE: &str = "f 1/1/1 2/1/1 3/1/1\n";
+
+    /// Loads `obj`, with [`ATTRIBUTES`] defined first, beside the given material libraries.
+    fn load_with_libraries(obj: &str, libraries: &[(&str, &str)]) -> Model<ObjVertex> {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, contents) in libraries {
+            std::fs::write(dir.path().join(name), contents).unwrap();
+        }
+        let path = dir.path().join("model.obj");
+        std::fs::write(&path, format!("{ATTRIBUTES}{obj}")).unwrap();
+        load_obj(&path).unwrap()
+    }
+
+    fn material_names(model: &Model<ObjVertex>) -> Vec<Option<&str>> {
+        model
+            .meshes
+            .iter()
+            .map(|mesh| {
+                mesh.material
+                    .as_ref()
+                    .map(|material| material.name.as_str())
+            })
+            .collect()
+    }
 
     fn load_error(contents: &str) -> ObjError {
         let dir = tempfile::tempdir().unwrap();
@@ -458,7 +477,7 @@ mod tests {
             panic!("expected one mesh, got {}", model.meshes.len());
         };
         assert_eq!(mesh.indices, [0, 1, 2, 0, 2, 3, 0, 4, 3]);
-        assert_eq!(mesh.material_index, None);
+        assert!(mesh.material.is_none());
         let attributes: Vec<_> = mesh
             .vertices
             .iter()
@@ -479,33 +498,82 @@ mod tests {
 
     #[test]
     fn usemtl_starts_a_mesh_using_the_named_material_from_the_library() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("model.obj");
-        std::fs::write(
-            &path,
-            "mtllib materials.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvn 0 0 1\n\
-             usemtl blue\nf 1/1/1 2/1/1 3/1/1\nusemtl red\nf 1/1/1 2/1/1 3/1/1\n",
-        )
-        .unwrap();
-        std::fs::write(
-            dir.path().join("materials.mtl"),
-            "newmtl red\nKd 1 0 0\nnewmtl blue\nKd 0 0 1\n",
-        )
-        .unwrap();
+        let model = load_with_libraries(
+            &format!("mtllib materials.mtl\nusemtl blue\n{TRIANGLE}usemtl red\n{TRIANGLE}"),
+            &[(
+                "materials.mtl",
+                "newmtl red\nKd 1 0 0\nnewmtl blue\nKd 0 0 1\n",
+            )],
+        );
 
-        let model = load_obj(&path).unwrap();
+        assert_eq!(material_names(&model), [Some("blue"), Some("red")]);
+        assert!(model.meshes.iter().all(|mesh| mesh.indices == [0, 1, 2]));
+    }
 
-        let names: Vec<_> = model.materials.iter().map(|m| m.name.as_str()).collect();
-        assert_eq!(names, ["red", "blue"]);
-        let meshes: Vec<_> = model
+    #[test]
+    fn usemtl_finds_materials_in_every_named_library_preferring_the_first_named() {
+        let model = load_with_libraries(
+            &format!(
+                "mtllib a.mtl b.mtl\nusemtl red\n{TRIANGLE}mtllib c.mtl\n\
+                 usemtl green\n{TRIANGLE}usemtl blue\n{TRIANGLE}"
+            ),
+            &[
+                ("a.mtl", "newmtl red\nKd 1 0 0\n"),
+                ("b.mtl", "newmtl red\nKd 0 0 0\nnewmtl green\nKd 0 1 0\n"),
+                ("c.mtl", "newmtl green\nKd 0 0 0\nnewmtl blue\nKd 0 0 1\n"),
+            ],
+        );
+
+        let diffuse: Vec<_> = model
             .meshes
             .iter()
-            .map(|mesh| (mesh.material_index, mesh.indices.as_slice()))
+            .map(|mesh| mesh.material.as_ref().map(|material| material.diffuse))
             .collect();
         assert_eq!(
-            meshes,
-            [(Some(1), &[0, 1, 2][..]), (Some(0), &[0, 1, 2][..])]
+            diffuse,
+            [Some(Colour::RED), Some(Colour::GREEN), Some(Colour::BLUE)]
         );
+    }
+
+    #[test]
+    fn material_stays_in_force_across_object_and_group_statements() {
+        let model = load_with_libraries(
+            &format!(
+                "mtllib materials.mtl\nusemtl red\n{TRIANGLE}g second\n{TRIANGLE}\
+                 o third\n{TRIANGLE}"
+            ),
+            &[("materials.mtl", "newmtl red\n")],
+        );
+
+        assert_eq!(material_names(&model), [Some("red"); 3]);
+    }
+
+    #[test]
+    fn meshes_given_the_same_material_share_it() {
+        let model = load_with_libraries(
+            &format!(
+                "mtllib materials.mtl\nusemtl red\n{TRIANGLE}g second\n{TRIANGLE}\
+                 usemtl red\n{TRIANGLE}"
+            ),
+            &[("materials.mtl", "newmtl red\n")],
+        );
+
+        let [first, second, third] =
+            [0, 1, 2].map(|mesh| model.meshes[mesh].material.as_ref().unwrap());
+        assert!(Arc::ptr_eq(first, second) && Arc::ptr_eq(first, third));
+    }
+
+    #[test]
+    fn usemtl_naming_an_unknown_material_leaves_the_following_faces_without_one() {
+        let model = load_with_libraries(
+            &format!(
+                "mtllib materials.mtl\nusemtl red\n{TRIANGLE}usemtl missing\n{TRIANGLE}\
+                 g next\n{TRIANGLE}"
+            ),
+            &[("materials.mtl", "newmtl red\n")],
+        );
+
+        assert_eq!(material_names(&model), [Some("red"), None, None]);
     }
 
     #[test]
@@ -561,14 +629,33 @@ mod tests {
     }
 
     #[test]
+    fn failed_material_library_is_named_among_several() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("model.obj");
+        std::fs::write(&path, "mtllib good.mtl bad.mtl\n").unwrap();
+        std::fs::write(dir.path().join("good.mtl"), "newmtl a\n").unwrap();
+        std::fs::write(dir.path().join("bad.mtl"), "newmtl b\nKd 1 1\n").unwrap();
+
+        let error = load_obj(&path).unwrap_err();
+
+        let ObjError::MaterialLibrary { line, path, source } = &error else {
+            panic!("expected a material library error, got {error:?}");
+        };
+        assert_eq!(*line, 1);
+        assert!(path.ends_with("bad.mtl"), "{path:?}");
+        assert!(matches!(&**source, MtlError::MissingValues { line: 2, .. }));
+    }
+
+    #[test]
     fn failed_material_library_reports_its_line_and_chains_the_cause() {
         let error = load_error("# model\nmtllib missing.mtl\n");
 
-        let ObjError::MaterialLibrary { line, source } = &error else {
+        let ObjError::MaterialLibrary { line, path, source } = &error else {
             panic!("expected a material library error, got {error:?}");
         };
         assert_eq!(*line, 2);
-        assert!(matches!(source, MtlError::Io { path, .. } if path.ends_with("missing.mtl")));
+        assert!(path.ends_with("missing.mtl"), "{path:?}");
+        assert!(matches!(**source, MtlError::Io { .. }));
 
         let io_error = error
             .source()

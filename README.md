@@ -47,10 +47,7 @@ for draw_call in gouraud_teapot.draw_calls(|_| GouraudFragmentUniforms) {
 
 for draw_call in phong_teapot.draw_calls(|mesh| PhongFragmentUniforms {
     scene: scene_uniforms.clone(),
-    material: phong_teapot
-        .materials
-        .get(mesh.material_index.unwrap())
-        .cloned(),
+    material: mesh.material.clone(),
 }) {
     render_pass.draw(&phong_pipeline, draw_call, phong_vertex_uniforms.clone());
 }

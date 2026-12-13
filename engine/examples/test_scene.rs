@@ -48,7 +48,7 @@ impl VertexShader for BasicVertexShader {
 
 struct FragmentUniforms {
     scene: Arc<SceneUniforms>,
-    material: Option<Material>,
+    material: Option<Arc<Material>>,
 }
 
 struct PhongFragmentShader;
@@ -132,39 +132,36 @@ impl TestSceneApp {
             .with_shininess(21.8);
 
         let mut floor_model = Model::new(
-            vec![Mesh::cube(Colour::from_u32(0x808080), Some(0))],
-            vec![floor_material],
+            vec![Mesh::cube(
+                Colour::from_u32(0x808080),
+                Some(Arc::new(floor_material)),
+            )],
             ModelTransform::new(
                 Vec3::new(0.0, 0.0, 0.0),
                 EulerAngles::ZERO,
                 Vec3::new(50.0, 0.1, 50.0),
             ),
-        )
-        .unwrap();
+        );
         floor_model.calculate_vertex_normals();
 
         let mut cube1 = Model::new(
-            vec![Mesh::cube(Colour::WHITE, Some(0))],
-            vec![polished_brass],
+            vec![Mesh::cube(Colour::WHITE, Some(Arc::new(polished_brass)))],
             ModelTransform::new(
                 Vec3::new(-0.8, 0.5, -1.0),
                 EulerAngles::ZERO,
                 Vec3::new(1.0, 1.0, 1.0),
             ),
-        )
-        .unwrap();
+        );
         cube1.calculate_vertex_normals();
 
         let mut cube2 = Model::new(
-            vec![Mesh::cube(Colour::WHITE, Some(0))],
-            vec![red_plastic],
+            vec![Mesh::cube(Colour::WHITE, Some(Arc::new(red_plastic)))],
             ModelTransform::new(
                 Vec3::new(0.5, 0.0, 0.5),
                 EulerAngles::ZERO,
                 Vec3::new(0.5, 0.5, 0.5),
             ),
-        )
-        .unwrap();
+        );
         cube2.calculate_vertex_normals();
 
         let mut loaded_cube = load_obj(std::path::Path::new("assets/cube/cube.obj"))?;
@@ -245,11 +242,7 @@ impl Application for TestSceneApp {
             floor_vertex_uniforms,
             |mesh| FragmentUniforms {
                 scene: scene_uniforms.clone(),
-                material: self
-                    .floor_model
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned(),
+                material: mesh.material.clone(),
             },
         );
 
@@ -263,11 +256,7 @@ impl Application for TestSceneApp {
             cube1_vertex_uniforms,
             |mesh| FragmentUniforms {
                 scene: scene_uniforms.clone(),
-                material: self
-                    .cube1
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned(),
+                material: mesh.material.clone(),
             },
         );
 
@@ -281,11 +270,7 @@ impl Application for TestSceneApp {
             cube2_vertex_uniforms,
             |mesh| FragmentUniforms {
                 scene: scene_uniforms.clone(),
-                material: self
-                    .cube2
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned(),
+                material: mesh.material.clone(),
             },
         );
 
@@ -299,11 +284,7 @@ impl Application for TestSceneApp {
             loaded_cube_vertex_uniforms,
             |mesh| FragmentUniforms {
                 scene: scene_uniforms.clone(),
-                material: self
-                    .loaded_cube
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned(),
+                material: mesh.material.clone(),
             },
         );
 

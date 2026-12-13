@@ -89,7 +89,7 @@ impl VertexShader for PhongVertexShader {
 #[derive(Clone)]
 struct PhongFragmentUniforms {
     scene: Arc<SceneUniforms>,
-    material: Material,
+    material: Arc<Material>,
 }
 
 struct PhongFragmentShader;
@@ -540,8 +540,7 @@ impl BloomApp {
             .with_specular(Colour::WHITE)
             .with_shininess(64.0);
 
-        teapot.materials = vec![material];
-        teapot.meshes[0].material_index = Some(0);
+        teapot.meshes[0].material = Some(Arc::new(material));
 
         // ---------------------------------------------------------------------
         // Cube
@@ -560,9 +559,9 @@ impl BloomApp {
             .with_specular(Colour::new(1.0, 1.0, 1.0, 0.4))
             .with_shininess(128.0);
 
-        cube.materials = vec![glass_material];
+        let glass_material = Arc::new(glass_material);
         for mesh in cube.meshes.iter_mut() {
-            mesh.material_index = Some(0);
+            mesh.material = Some(glass_material.clone());
         }
 
         // ---------------------------------------------------------------------
@@ -736,16 +735,12 @@ impl Application for BloomApp {
 
         self.teapot
             .draw_to_render_pass_simd(&mut pass, &self.teapot_pipeline, uniforms, |mesh| {
-                let material = self
-                    .teapot
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned()
-                    .expect("teapot mesh should have a material");
-
                 PhongFragmentUniforms {
                     scene: scene.clone(),
-                    material,
+                    material: mesh
+                        .material
+                        .clone()
+                        .expect("teapot mesh should have a material"),
                 }
             });
 
@@ -756,18 +751,12 @@ impl Application for BloomApp {
                 model_matrix: self.cube.transform.model_matrix(),
                 scene: scene.clone(),
             },
-            |mesh| {
-                let material = self
-                    .cube
-                    .materials
-                    .get(mesh.material_index.unwrap())
-                    .cloned()
-                    .expect("cube mesh should have a material");
-
-                PhongFragmentUniforms {
-                    scene: scene.clone(),
-                    material,
-                }
+            |mesh| PhongFragmentUniforms {
+                scene: scene.clone(),
+                material: mesh
+                    .material
+                    .clone()
+                    .expect("cube mesh should have a material"),
             },
         );
 
