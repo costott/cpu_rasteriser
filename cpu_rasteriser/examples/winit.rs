@@ -212,14 +212,16 @@ impl winit::application::ApplicationHandler for App {
                 );
 
                 let vertex_uniforms = VertexUniforms {
-                    model_matrix: Mat4::rotate_y(self.timer.elapsed().as_secs_f32()),
+                    model_matrix: Mat4::rotate_y(Angle::from_radians(
+                        self.timer.elapsed().as_secs_f32(),
+                    )),
                     view_matrix: Mat4::look_at(
-                        Vec3::new(0.0, 0.0, 1.25),
+                        Vec3::new(0.0, 0.0, 2.025),
                         Vec3::new(0.0, 0.0, 0.0),
                         Vec3::new(0.0, 1.0, 0.0),
                     ),
                     projection_matrix: Mat4::perspective(
-                        90.0,
+                        Angle::from_degrees(90.0),
                         WIDTH as f32 / HEIGHT as f32,
                         0.01,
                         50.0,

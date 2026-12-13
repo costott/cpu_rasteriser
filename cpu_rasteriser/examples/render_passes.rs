@@ -228,13 +228,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
         );
 
-        let eye = Vec3::new(0.0, 0.0, 0.5);
+        let eye = Vec3::new(0.0, 0.0, 5.55);
         let look_at = Vec3::new(0.0, 0.0, 0.0);
         let up = Vec3::new(0.0, 1.0, 0.0);
 
         let scene_uniforms = SceneVertexUniforms {
             view_matrix: Mat4::look_at(eye, look_at, up),
-            projection_matrix: Mat4::perspective(60.0, WIDTH as f32 / HEIGHT as f32, 0.01, 50.0),
+            projection_matrix: Mat4::perspective(
+                Angle::from_degrees(60.0),
+                WIDTH as f32 / HEIGHT as f32,
+                0.01,
+                50.0,
+            ),
         };
 
         render_pass_2.draw(

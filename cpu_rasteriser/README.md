@@ -9,6 +9,7 @@
 - Strongly typed programmable shaders: implement `VertexShader` and `FragmentShader`, with your own vertex, uniform, and varying types
 - Two pipelines: `Pipeline` shades one fragment at a time; `SimdPipeline` rasterises, depth tests, shades, and blends eight fragments at a time with a `FragmentShaderSimd`
 - `#[derive(Interpolate)]` and `#[derive(SimdInterpolate)]` for varying structs, generating the scalar and eight-lane interpolation code
+- Vector and matrix maths, with angles as an `Angle` type made from radians or degrees explicitly, and `EulerAngles` for orientations
 - Homogeneous clipping, back-face culling (`CullingMode`), and perspective-correct interpolation
 - Depth testing and depth writes, configured per pipeline (`DepthState`)
 - Colour blending with 5 operations and 10 factors (`BlendState`, `BlendOp`, `BlendFactor`), and `BlendState::ALPHA_BLEND` and `BlendState::ADDITIVE` presets

@@ -200,11 +200,11 @@ impl PipelinesApp {
             .with_blend_state(BlendState::ADDITIVE);
 
         let camera = Camera::new(
-            Vec3::new(-0.01, 1.0, 0.8),
+            Vec3::new(-0.0147, 1.469, 1.175),
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
             Projection::Perspective(PerspectiveProjection::new(
-                90.0,
+                Angle::from_degrees(90.0),
                 WIDTH as f32 / HEIGHT as f32,
                 0.01,
                 50.0,
@@ -277,10 +277,10 @@ impl Application for PipelinesApp {
     fn update(&mut self, dt: f32) {
         self.elapsed += dt;
 
-        self.gouraud_teapot.transform.rotation.y = 0.5 * self.elapsed;
-        self.phong_teapot.transform.rotation.y = 0.5 * self.elapsed;
-        self.alpha_teapot.transform.rotation.y = -0.3 * self.elapsed;
-        self.additive_teapot.transform.rotation.y = -0.3 * self.elapsed;
+        self.gouraud_teapot.transform.rotation.y = Angle::from_radians(0.5 * self.elapsed);
+        self.phong_teapot.transform.rotation.y = Angle::from_radians(0.5 * self.elapsed);
+        self.alpha_teapot.transform.rotation.y = Angle::from_radians(-0.3 * self.elapsed);
+        self.additive_teapot.transform.rotation.y = Angle::from_radians(-0.3 * self.elapsed);
 
         // make the alpha and addtive teapot rotate around the origin
         let radius = 1.0;

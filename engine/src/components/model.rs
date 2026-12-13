@@ -26,7 +26,7 @@ use crate::prelude::*;
 /// let model = Model::new(
 ///     vec![Mesh::cube(Colour::WHITE, Some(0)), Mesh::sphere(0.5, 8, 16, Colour::WHITE, None)],
 ///     vec![red],
-///     ModelTransform::new(Vec3::new(0.0, 1.0, 0.0), Vec3::ZERO, Vec3::ONE),
+///     ModelTransform::new(Vec3::new(0.0, 1.0, 0.0), EulerAngles::ZERO, Vec3::ONE),
 /// )?;
 ///
 /// assert_eq!(model.meshes.len(), 2);
@@ -56,7 +56,7 @@ impl<V: Clone> Model<V> {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let transform = ModelTransform::new(Vec3::ZERO, Vec3::ZERO, Vec3::ONE);
+    /// let transform = ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE);
     /// let error = Model::new(vec![Mesh::cube(Colour::WHITE, Some(1))], Vec::new(), transform)
     ///     .unwrap_err();
     ///
@@ -111,7 +111,7 @@ impl<V: Clone> Model<V> {
     /// let model = Model::new(
     ///     vec![Mesh::cube(Colour::WHITE, Some(0)), Mesh::cube(Colour::WHITE, None)],
     ///     vec![Material::new("red".to_owned())],
-    ///     ModelTransform::new(Vec3::ZERO, Vec3::ZERO, Vec3::ONE),
+    ///     ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE),
     /// )?;
     ///
     /// // Meshes without a material are drawn grey.
@@ -187,7 +187,7 @@ impl<V: Clone> Model<V> {
     /// let model = Model::new(
     ///     vec![Mesh::cube(Colour::WHITE, Some(0))],
     ///     vec![red],
-    ///     ModelTransform::new(Vec3::ZERO, Vec3::ZERO, Vec3::new(4.0, 4.0, 1.0)),
+    ///     ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::new(4.0, 4.0, 1.0)),
     /// )?;
     /// let pipeline = Pipeline::new(TransformShader, FlatShader);
     ///
@@ -284,7 +284,7 @@ impl<V: Clone> Model<V> {
     /// let model = Model::new(
     ///     vec![Mesh::cube(Colour::WHITE, Some(0))],
     ///     vec![red],
-    ///     ModelTransform::new(Vec3::ZERO, Vec3::ZERO, Vec3::new(4.0, 4.0, 1.0)),
+    ///     ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::new(4.0, 4.0, 1.0)),
     /// )?;
     /// let pipeline = SimdPipeline::new(TransformShader, FlatShader);
     ///
@@ -348,7 +348,7 @@ impl Model<ObjVertex> {
     /// let mut model = Model::new(
     ///     vec![Mesh::cube(Colour::WHITE, None)],
     ///     Vec::new(),
-    ///     ModelTransform::new(Vec3::ZERO, Vec3::ZERO, Vec3::ONE),
+    ///     ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE),
     /// )?;
     ///
     /// model.calculate_vertex_normals();
@@ -389,23 +389,22 @@ pub enum ModelError {
 
 /// Where a model is in the world: its position, rotation, and scale.
 ///
-/// The model matrix scales first, then rotates, then translates. The rotation is three Euler
-/// angles in radians, about the x, y, and z axes, applied in that order about the world axes
-/// (`Rz * Ry * Rx`). Each is counter-clockwise looking from the positive end of its axis towards
-/// the origin.
+/// The model matrix scales first, then rotates, then translates. The rotation is
+/// [`EulerAngles`] about the world axes.
 ///
 /// # Examples
 ///
 /// ```
-/// use std::f32::consts::FRAC_PI_2;
-///
 /// use cpu_rasteriser::prelude::*;
 /// use engine::prelude::*;
 ///
 /// // Doubled in size, turned a quarter turn about y, then moved 10 units along x.
 /// let transform = ModelTransform::new(
 ///     Vec3::new(10.0, 0.0, 0.0),
-///     Vec3::new(0.0, FRAC_PI_2, 0.0),
+///     EulerAngles {
+///         y: Angle::from_degrees(90.0),
+///         ..EulerAngles::ZERO
+///     },
 ///     Vec3::new(2.0, 2.0, 2.0),
 /// );
 ///
@@ -416,20 +415,20 @@ pub enum ModelError {
 pub struct ModelTransform {
     /// The translation, in world units.
     pub position: Vec3,
-    /// The Euler angles about the x, y, and z axes, in radians.
-    pub rotation: Vec3,
+    /// The rotation about the world's x, y, and z axes.
+    pub rotation: EulerAngles,
     /// The scale factor along each of the model's axes.
     pub scale: Vec3,
 }
 impl ModelTransform {
-    /// Creates a transform from a position, Euler angles in radians, and a scale.
+    /// Creates a transform from a position, a rotation, and a scale.
     ///
-    /// `ModelTransform::new(Vec3::ZERO, Vec3::ZERO, Vec3::ONE)` is the identity.
+    /// `ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE)` is the identity.
     ///
     /// # Examples
     ///
     /// See [`ModelTransform`].
-    pub fn new(position: Vec3, rotation: Vec3, scale: Vec3) -> Self {
+    pub fn new(position: Vec3, rotation: EulerAngles, scale: Vec3) -> Self {
         Self {
             position,
             rotation,
@@ -445,7 +444,7 @@ impl ModelTransform {
     /// See [`ModelTransform`].
     pub fn model_matrix(&self) -> Mat4 {
         let translation_matrix = Mat4::translation_vec(self.position);
-        let rotation_matrix = Mat4::rotate_vec(self.rotation);
+        let rotation_matrix = Mat4::rotate_euler(self.rotation);
         let scale_matrix = Mat4::scaling_vec(self.scale);
 
         translation_matrix * rotation_matrix * scale_matrix

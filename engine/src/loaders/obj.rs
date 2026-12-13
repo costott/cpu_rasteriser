@@ -246,7 +246,7 @@ pub fn load_obj(file_path: impl AsRef<std::path::Path>) -> Result<Model<ObjVerte
     let model = Model::new(
         meshes,
         materials,
-        ModelTransform::new(Vec3::ZERO, Vec3::ZERO, Vec3::ONE),
+        ModelTransform::new(Vec3::ZERO, EulerAngles::ZERO, Vec3::ONE),
     )?;
     Ok(model)
 }

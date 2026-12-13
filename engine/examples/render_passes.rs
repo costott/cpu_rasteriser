@@ -446,11 +446,11 @@ struct MultipassApp {
 impl MultipassApp {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let camera = Camera::new(
-            Vec3::new(0.0, 1.5, 2.8),
+            Vec3::new(0.0, 2.23, 4.16),
             Vec3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
             Projection::Perspective(PerspectiveProjection::new(
-                90.0,
+                Angle::from_degrees(90.0),
                 WIDTH as f32 / HEIGHT as f32,
                 0.01,
                 50.0,
@@ -487,7 +487,7 @@ impl MultipassApp {
         let mut fullscreen_quad = load_obj(std::path::Path::new("assets/fullscreen_quad.obj"))?;
 
         fullscreen_quad.transform.position = Vec3::ZERO;
-        fullscreen_quad.transform.rotation = Vec3::ZERO;
+        fullscreen_quad.transform.rotation = EulerAngles::ZERO;
         fullscreen_quad.transform.scale = Vec3::ONE;
 
         // ---------------------------------------------------------------------
@@ -573,7 +573,7 @@ impl Application for MultipassApp {
     fn update(&mut self, dt: f32) {
         self.elapsed += dt;
 
-        self.teapot.transform.rotation.y = self.elapsed * 0.5;
+        self.teapot.transform.rotation.y = Angle::from_radians(self.elapsed * 0.5);
 
         self.camera_controller
             .update_from_events(&mut self.camera, dt);
