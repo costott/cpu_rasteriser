@@ -8,6 +8,7 @@ use crate::framebuffer::FrameBuffer;
 use crate::graphics::geometry_processing::GeometryProcessor;
 use crate::graphics::triangle::Triangle2D;
 use crate::prelude::*;
+use crate::tile::TileTarget;
 
 /// The entry point for rendering: begins render passes that draw into a [`RenderTarget`].
 ///
@@ -189,19 +190,16 @@ impl Renderer {
 
         drop(tx);
 
-        for result in rx {
-            self.merge_tile(result, render_target);
+        for tile in rx {
+            self.merge_tile(tile, render_target);
         }
 
         self.thread_pool.join();
     }
 
-    fn merge_tile(&mut self, result: TileResult, render_target: &mut RenderTarget) {
-        let TileResult {
-            bounds,
-            framebuffer,
-            depthbuffer,
-        } = result;
+    fn merge_tile(&mut self, tile: TileTarget, render_target: &mut RenderTarget) {
+        let bounds = tile.bounds();
+        let (framebuffer, depthbuffer) = tile.into_buffers();
 
         let (x, y) = (bounds.min_x as usize, bounds.min_y as usize);
         let size = framebuffer.extent();
@@ -228,8 +226,8 @@ impl Renderer {
 
     /// Merges a rendered tile into `render_target` and recycles its buffers into the renderer's
     /// pool, as a render pass does for each tile.
-    pub fn merge_tile_result(&mut self, result: TileResult, render_target: &mut RenderTarget) {
-        self.merge_tile(result, render_target);
+    pub fn merge_rendered_tile(&mut self, tile: TileTarget, render_target: &mut RenderTarget) {
+        self.merge_tile(tile, render_target);
     }
 }
 impl std::fmt::Debug for Renderer {
@@ -240,31 +238,19 @@ impl std::fmt::Debug for Renderer {
     }
 }
 
-/// Rasterises every command binned into `tile`, in order, into the tile's own buffers.
-pub fn render_tile(tile: Tile) -> TileResult {
-    let mut tile = tile;
+/// Rasterises every command binned into `tile`, in order, into the tile's target, and returns the
+/// target for merging into the render target.
+pub fn render_tile(tile: Tile) -> TileTarget {
+    let Tile {
+        mut target,
+        commands,
+    } = tile;
 
-    for command in tile.commands {
-        command.rasterise(
-            &mut tile.framebuffer,
-            tile.depthbuffer.as_mut(),
-            tile.bounds,
-        );
+    for command in commands {
+        command.rasterise(&mut target);
     }
 
-    TileResult {
-        bounds: tile.bounds,
-        framebuffer: tile.framebuffer,
-        depthbuffer: tile.depthbuffer,
-    }
-}
-
-/// A tile result is the output of rendering a single tile, used for merging into the main framebuffer.
-#[derive(Debug)]
-pub struct TileResult {
-    bounds: Rect,
-    framebuffer: FrameBuffer,
-    depthbuffer: Option<DepthBuffer>,
+    target
 }
 
 /// The destination of a render pass: a colour buffer and an optional depth buffer.
@@ -476,6 +462,14 @@ impl RenderTarget {
         if let Some(depthbuffer) = &mut self.depthbuffer {
             depthbuffer.resize(extent.width, extent.height);
         }
+    }
+
+    pub(crate) fn framebuffer(&self) -> &FrameBuffer {
+        &self.framebuffer
+    }
+
+    pub(crate) fn depthbuffer(&self) -> Option<&DepthBuffer> {
+        self.depthbuffer.as_ref()
     }
 }
 impl std::fmt::Debug for RenderTarget {
@@ -1975,41 +1969,25 @@ where
     V: Interpolate + Send + Sync + 'static,
     FS: FragmentShader<V> + Send + Sync + 'static,
 {
-    fn rasterise(
-        &self,
-        framebuffer: &mut FrameBuffer,
-        mut depthbuffer: Option<&mut DepthBuffer>,
-        bounds: Rect,
-    ) {
-        self.triangle.rasterise_segment(bounds, |fragment| {
-            let x = (fragment.x - bounds.min_x) as usize;
-            let y = (fragment.y - bounds.min_y) as usize;
+    fn rasterise(&self, tile: &mut TileTarget) {
+        self.triangle.rasterise_segment(tile.bounds(), |fragment| {
+            let (x, y) = (fragment.x, fragment.y);
 
-            if self.depth_state.test_enabled {
-                let depthbuffer = depthbuffer.as_deref_mut().expect(
-                    "draw rejects depth-testing pipelines in passes without a depth buffer",
-                );
-
-                if fragment.depth >= depthbuffer.get(x, y) {
-                    return;
-                }
+            if self.depth_state.test_enabled && fragment.depth >= tile.depth(x, y) {
+                return;
             }
 
             let src = self.shader.shade(fragment.varyings, self.uniforms.as_ref());
-            let dst = framebuffer.get_pixel(x, y).unwrap_or(Colour::BLACK);
+            let dst = tile.colour(x, y).unwrap_or(Colour::BLACK);
 
             let colour = match self.blend_state {
                 Some(blend_state) => blend_state.apply(src, dst),
                 None => src,
             };
-            framebuffer.set_pixel(x, y, colour);
+            tile.set_colour(x, y, colour);
 
             if self.depth_state.write_enabled {
-                let depthbuffer = depthbuffer.as_deref_mut().expect(
-                    "draw rejects depth-writing pipelines in passes without a depth buffer",
-                );
-
-                depthbuffer.set_depth(x, y, fragment.depth);
+                tile.set_depth(x, y, fragment.depth);
             }
         });
     }
@@ -2090,26 +2068,16 @@ where
 {
     fn rasterise_impl<const TEST_DEPTH: bool, const WRITE_DEPTH: bool>(
         &self,
-        framebuffer: &mut FrameBuffer,
-        mut depthbuffer: Option<&mut DepthBuffer>,
-        bounds: Rect,
+        tile: &mut TileTarget,
     ) {
         self.triangle
-            .rasterise_segment_simd(bounds, |fragment_simd| {
+            .rasterise_segment_simd(tile.bounds(), |fragment_simd| {
+                let (x, y) = (fragment_simd.x_start, fragment_simd.y);
+
                 let pass = if TEST_DEPTH {
-                    let depthbuffer = depthbuffer
-                        .as_deref_mut()
-                        .expect("draw_simd rejects depth-testing pipelines in passes without a depth buffer");
-
-                    let index = depthbuffer.index_unchecked(
-                        (fragment_simd.x_start - bounds.min_x) as usize,
-                        (fragment_simd.y - bounds.min_y) as usize,
-                    );
-
-                    // SAFETY: `rasterise_segment_simd` keeps `x_start` and `y` inside `bounds`, and
-                    // the buffers are exactly `bounds` in size (the `RasterCommand::rasterise`
-                    // contract), so `index` is an in-bounds pixel.
-                    let stored = unsafe { depthbuffer.get8_unchecked(index) };
+                    // SAFETY: `rasterise_segment_simd` keeps each group's first pixel inside
+                    // `tile.bounds()`.
+                    let stored = unsafe { tile.depth8(x, y) };
 
                     fragment_simd.mask & fragment_simd.depth.simd_lt(stored)
                 } else {
@@ -2120,60 +2088,25 @@ where
                     return;
                 }
 
-                let mask = pass.to_bitmask();
-
-                let base = framebuffer.index_unchecked(
-                    (fragment_simd.x_start - bounds.min_x) as usize,
-                    (fragment_simd.y - bounds.min_y) as usize,
-                );
-
                 let src = self
                     .shader
                     .shade_simd(fragment_simd.varyings, self.uniforms.as_ref());
 
                 let colour = if let Some(blend_state) = self.blend_state {
-                    // SAFETY: `base` is an in-bounds pixel, as for the depth test.
-                    let dst = unsafe { framebuffer.get8_unchecked(base) };
+                    // SAFETY: as above.
+                    let dst = unsafe { tile.colour8(x, y) };
 
                     blend_state.apply_simd(src, dst)
                 } else {
                     src
                 };
 
-                let r = colour.r.to_array();
-                let g = colour.g.to_array();
-                let b = colour.b.to_array();
-                let a = colour.a.to_array();
-
-                for lane in 0..8 {
-                    if mask & (1 << lane) == 0 {
-                        continue;
-                    }
-
-                    let frag_colour = Colour::new(r[lane], g[lane], b[lane], a[lane]);
-
-                    // SAFETY: `pass` only includes lanes of the coverage mask, which lie within the
-                    // span and so inside `bounds`. `base + lane` is therefore an in-bounds pixel,
-                    // as for the depth test.
-                    unsafe {
-                        framebuffer.set_pixel_index_unchecked(base + lane, frag_colour);
-                    }
-                }
+                // SAFETY: as above.
+                unsafe { tile.set_colour8(x, y, colour, pass) };
 
                 if WRITE_DEPTH {
-                    let depthbuffer = depthbuffer
-                        .as_deref_mut()
-                        .expect("draw_simd rejects depth-writing pipelines in passes without a depth buffer");
-
-                    let index = depthbuffer.index_unchecked(
-                        (fragment_simd.x_start - bounds.min_x) as usize,
-                        (fragment_simd.y - bounds.min_y) as usize,
-                    );
-
-                    // SAFETY: `index` is an in-bounds pixel, as for the depth test.
-                    unsafe {
-                        depthbuffer.set8_unchecked_with_mask(index, fragment_simd.depth, pass);
-                    }
+                    // SAFETY: as above.
+                    unsafe { tile.set_depth8(x, y, fragment_simd.depth, pass) };
                 }
             });
     }
@@ -2184,31 +2117,15 @@ where
     V: SimdInterpolate + Send + Sync + 'static,
     FS: FragmentShaderSimd<V> + Send + Sync + 'static,
 {
-    fn rasterise(
-        &self,
-        framebuffer: &mut FrameBuffer,
-        depthbuffer: Option<&mut DepthBuffer>,
-        bounds: Rect,
-    ) {
+    fn rasterise(&self, tile: &mut TileTarget) {
         match (
             self.depth_state.test_enabled,
             self.depth_state.write_enabled,
         ) {
-            (false, false) => {
-                self.rasterise_impl::<false, false>(framebuffer, depthbuffer, bounds);
-            }
-
-            (false, true) => {
-                self.rasterise_impl::<false, true>(framebuffer, depthbuffer, bounds);
-            }
-
-            (true, false) => {
-                self.rasterise_impl::<true, false>(framebuffer, depthbuffer, bounds);
-            }
-
-            (true, true) => {
-                self.rasterise_impl::<true, true>(framebuffer, depthbuffer, bounds);
-            }
+            (false, false) => self.rasterise_impl::<false, false>(tile),
+            (false, true) => self.rasterise_impl::<false, true>(tile),
+            (true, false) => self.rasterise_impl::<true, false>(tile),
+            (true, true) => self.rasterise_impl::<true, true>(tile),
         }
     }
 
@@ -2277,20 +2194,25 @@ impl TileBinner {
 
         for tile_y in 0..tiles_y {
             for tile_x in 0..tiles_x {
-                tiles.push(Tile::new(
-                    Rect {
-                        min_x: tile_x as i32 * Self::TILE_SIZE,
-                        min_y: tile_y as i32 * Self::TILE_SIZE,
-                        max_x: ((tile_x + 1) as i32 * Self::TILE_SIZE)
-                            .min(render_target.width() as i32),
-                        max_y: ((tile_y + 1) as i32 * Self::TILE_SIZE)
-                            .min(render_target.height() as i32),
-                    },
-                    render_target,
-                    colour_load_op,
-                    depth_load_op,
-                    pool,
-                ));
+                let bounds = Rect {
+                    min_x: tile_x as i32 * Self::TILE_SIZE,
+                    min_y: tile_y as i32 * Self::TILE_SIZE,
+                    max_x: ((tile_x + 1) as i32 * Self::TILE_SIZE)
+                        .min(render_target.width() as i32),
+                    max_y: ((tile_y + 1) as i32 * Self::TILE_SIZE)
+                        .min(render_target.height() as i32),
+                };
+
+                tiles.push(Tile {
+                    target: TileTarget::new(
+                        bounds,
+                        render_target,
+                        colour_load_op,
+                        depth_load_op,
+                        pool,
+                    ),
+                    commands: Vec::new(),
+                });
             }
         }
 
@@ -2317,7 +2239,7 @@ impl TileBinner {
             for x in min_tile_x..=max_tile_x {
                 let index = y as usize * self.tiles_x + x as usize;
 
-                if command.intersects(self.tiles[index].bounds) {
+                if command.intersects(self.tiles[index].target.bounds()) {
                     self.tiles[index].commands.push(command.clone());
                 }
             }
@@ -2325,91 +2247,18 @@ impl TileBinner {
     }
 }
 
-/// One tile of a render target: its region, its own buffers, and the commands binned into it.
+/// One tile of a render target: its target, and the commands binned into it.
 pub struct Tile {
-    /// The region of the render target the tile covers.
-    pub bounds: Rect,
-
-    /// The tile's colour buffer, exactly `bounds` in size.
-    pub framebuffer: FrameBuffer,
-    /// The tile's depth buffer, exactly `bounds` in size, if the pass has one.
-    pub depthbuffer: Option<DepthBuffer>,
+    /// The tile's region of the render target and its own buffers.
+    pub target: TileTarget,
 
     /// The commands binned into the tile, in submission order.
     pub commands: Vec<Arc<dyn RasterCommand>>,
 }
-impl Tile {
-    fn new(
-        bounds: Rect,
-        render_target: &RenderTarget,
-        colour_load_op: &LoadOp<Colour>,
-        depth_load_op: &Option<LoadOp<f32>>,
-        pool: &mut TilePool,
-    ) -> Self {
-        let width = (bounds.max_x - bounds.min_x) as usize;
-
-        let height = (bounds.max_y - bounds.min_y) as usize;
-
-        let (min_x, min_y) = (bounds.min_x as usize, bounds.min_y as usize);
-
-        let mut framebuffer = pool.take_framebuffer(width, height);
-
-        match colour_load_op {
-            LoadOp::Load => {
-                framebuffer.blit_from(
-                    (0, 0),
-                    &render_target.framebuffer,
-                    (min_x, min_y),
-                    Extent::new(width, height),
-                );
-            }
-            LoadOp::Clear(colour) => {
-                framebuffer.clear(*colour);
-            }
-        }
-
-        let depthbuffer = match depth_load_op {
-            Some(load_op) => {
-                let src = render_target
-                    .depthbuffer
-                    .as_ref()
-                    .expect("depth load op specified but render target has no depth buffer");
-
-                let mut depthbuffer = pool.take_depthbuffer(width, height);
-
-                match load_op {
-                    LoadOp::Load => {
-                        depthbuffer.blit_from(
-                            (0, 0),
-                            src,
-                            (min_x, min_y),
-                            Extent::new(width, height),
-                        );
-                    }
-
-                    LoadOp::Clear(depth) => {
-                        depthbuffer.clear(*depth);
-                    }
-                }
-
-                Some(depthbuffer)
-            }
-
-            None => None,
-        };
-
-        Self {
-            bounds,
-            framebuffer,
-            depthbuffer,
-            commands: Vec::new(),
-        }
-    }
-}
 impl std::fmt::Debug for Tile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Tile")
-            .field("bounds", &self.bounds)
+            .field("bounds", &self.target.bounds())
             .field("commands", &self.commands.len())
             .finish_non_exhaustive()
     }
@@ -2417,16 +2266,8 @@ impl std::fmt::Debug for Tile {
 
 /// A draw command that a tile rasterises.
 pub trait RasterCommand: Send + Sync {
-    /// Rasterises the part of the command inside `bounds` into tile-local buffers.
-    ///
-    /// `framebuffer` and `depthbuffer` must be exactly `bounds` in size, with their origin at
-    /// `(bounds.min_x, bounds.min_y)`. The SIMD command's unchecked buffer accesses rely on this.
-    fn rasterise(
-        &self,
-        framebuffer: &mut FrameBuffer,
-        depthbuffer: Option<&mut DepthBuffer>,
-        bounds: Rect,
-    );
+    /// Rasterises the part of the command inside the tile's bounds into the tile.
+    fn rasterise(&self, tile: &mut TileTarget);
     /// Returns the axis-aligned bounding box of the raster command in pixel space.
     fn bounding_box(&self) -> (Vec2, Vec2);
     /// Returns true if the raster command intersects the given rectangle in pixel space.

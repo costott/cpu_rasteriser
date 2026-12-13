@@ -33,6 +33,7 @@ mod graphics;
 mod grid;
 mod maths;
 mod renderer;
+mod tile;
 mod viewport;
 
 /// Internal types re-exported for the crate's benchmarks.
@@ -48,7 +49,6 @@ pub mod internals {
     pub use crate::graphics::geometry_processing::GeometryProcessor;
     pub use crate::graphics::triangle::{Triangle2D, TriangleClip};
     pub use crate::graphics::vertex::{ClipVertex, RasterVertex};
-    pub use crate::renderer::{
-        RasterCommand, Rect, Tile, TileBinner, TilePool, TileResult, render_tile,
-    };
+    pub use crate::renderer::{RasterCommand, Rect, Tile, TileBinner, TilePool, render_tile};
+    pub use crate::tile::TileTarget;
 }

@@ -5,8 +5,9 @@ sources:
   - cpu_rasteriser/src/depthbuffer.rs
   - cpu_rasteriser/src/colour.rs
   - cpu_rasteriser/src/renderer.rs
+  - cpu_rasteriser/src/tile.rs
   - cpu_rasteriser/src/graphics/fragment.rs
-verified: 9ca9919
+verified: 031cdee
 ---
 
 # Buffers, colour and blending
@@ -21,7 +22,7 @@ verified: 9ca9919
   - Bounds-checked `get_pixel`/`set_pixel`. These ignore out-of-range writes and return `None` on out-of-range reads.
   - `index_unchecked`, plus `unsafe` single-element and 8-wide accessors.
   - `DepthBuffer::get`/`set_depth` panic outside the buffer, in every build. They check the logical size themselves, because the row padding is inside the allocation and `Grid::index` only `debug_assert`s the position.
-- **Positions:** pixel positions are integers. `Fragment` and `FragmentSimd` carry signed screen positions, as `Rect` does, and the raster commands subtract the tile's origin to give the buffers unsigned ones.
+- **Positions:** pixel positions are integers. `Fragment` and `FragmentSimd` carry signed screen positions, as `Rect` does, and `TileTarget`'s accessors subtract the tile's origin to give the buffers unsigned ones.
 - **Dead accessors:** `set8_{r,g,b}_unchecked(_with_mask)` and `get8_{r,g,b}_unchecked` are used nowhere outside `framebuffer.rs`. The `g` and `b` setters write into the red channel ([#23](https://github.com/costott/cpu_rasteriser/issues/23)).
 - **Resizing:** `resize` reuses the allocation where it is large enough and recomputes the stride. Existing contents become meaningless.
 - **Reading pixels back:** `pixels_compact` and `pixels_u32` strip the padding into a new `Vec` on every call. `write_pixels` and `write_pixels_u32` write into the caller's slice without allocating; `write_pixels_u32` packs eight pixels at a time. Its clamp uses `f32x8::max` rather than `fast_max`, because only `max` picks the non-NaN operand on every target, so NaN becomes 0 as in `Colour::to_u32`.

@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use cpu_rasteriser::internals::{
-    DepthBuffer, FrameBuffer, RasterCommand, Rect, TileBinner, TilePool, Triangle2D, render_tile,
+    DepthBuffer, FrameBuffer, RasterCommand, Rect, TileBinner, TilePool, TileTarget, Triangle2D,
+    render_tile,
 };
 use cpu_rasteriser::prelude::*;
 use criterion::measurement::WallTime;
@@ -157,7 +158,7 @@ fn commands(bounds: BoundsOf) -> Vec<Arc<dyn RasterCommand>> {
 /// triangle's, as in the real commands.
 struct BoundsCommand(Triangle2D<Varyings>);
 impl RasterCommand for BoundsCommand {
-    fn rasterise(&self, _: &mut FrameBuffer, _: Option<&mut DepthBuffer>, _: Rect) {}
+    fn rasterise(&self, _: &mut TileTarget) {}
 
     fn bounding_box(&self) -> (Vec2, Vec2) {
         self.0.bounding_box()
@@ -210,9 +211,9 @@ fn whole_target(i: usize) -> Bounds {
 
 /// The work a render pass does per tile outside rasterising, over all of `TARGET`'s tiles.
 ///
-/// `TileBinner::new` runs `Tile::new` for every tile, its only caller, so it covers both. Its cases
-/// are the tile buffers' source (`fresh` allocates them, `recycled` reuses a warm pool's) and the
-/// load operations: `tile_new_recycled` clears the colour buffer, `tile_new_recycled_depth` also
+/// `TileBinner::new` runs `TileTarget::new` for every tile, its only caller, so it covers both. Its
+/// cases are the tile buffers' source (`fresh` allocates them, `recycled` reuses a warm pool's) and
+/// the load operations: `tile_new_recycled` clears the colour buffer, `tile_new_recycled_depth` also
 /// clears a depth buffer, and the `load` pair copy from the target instead. `TilePool` has a case
 /// for `take_framebuffer` and `take_depthbuffer` together on an empty pool (`pool_take_fresh`), on
 /// a pool of buffers of the right size (`pool_take_recycled`) and on one of buffers last used by
@@ -364,8 +365,8 @@ fn benchmark_tiles(c: &mut Criterion) {
                         .collect::<Vec<_>>()
                 },
                 |(renderer, target), mut results| {
-                    for result in results.drain(..) {
-                        renderer.merge_tile_result(result, target);
+                    for tile in results.drain(..) {
+                        renderer.merge_rendered_tile(tile, target);
                     }
                     black_box(&*target);
                     results
@@ -393,7 +394,8 @@ fn pixel_count() -> u64 {
 /// tile `i` held, with the same size.
 fn recycle(binner: TileBinner, pool: &mut TilePool) {
     for tile in binner.tiles.into_iter().rev() {
-        pool.recycle(tile.framebuffer, tile.depthbuffer);
+        let (framebuffer, depthbuffer) = tile.target.into_buffers();
+        pool.recycle(framebuffer, depthbuffer);
     }
 }
 

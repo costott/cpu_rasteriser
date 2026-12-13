@@ -14,7 +14,7 @@ sources:
   - cpu_rasteriser/src/lib.rs
   - engine/src/lib.rs
   - rasteriser_macros/src/lib.rs
-verified: 7572bb0
+verified: 031cdee
 ---
 
 # Testing, benchmarks and build flags
@@ -54,7 +54,7 @@ Run one with `cargo bench -p cpu_rasteriser --features internals --bench micro` 
 
 **Frame benchmarks check their output.** Each case renders once before timing and asserts the covered-pixel count and the mean colour (`check.rs`), so a workload that culls everything can't pass as fast. The expected values are derived from how each workload is built (layers of flat-coloured cells that tile the target) and never recorded from a run; correctness itself belongs to the unit tests. The `large_triangles` and `multipass` layers are drawn out of depth order, so depth testing changes the result there; `small_triangles` is a single layer, so its checks can't tell whether depth testing ran. The checks guard the workload (coverage and overall colour), not every pixel. The mean-colour tolerance is provisional. Only the colour channels are compared, because the scalar and SIMD blends compute alpha differently ([#18](https://github.com/costott/cpu_rasteriser/issues/18)), and the SIMD colours sit slightly below the exact mean (see `simd.md`).
 
-**The microbenchmarks need the `internals` feature.** They use internal types from the `#[doc(hidden)]` `internals` module (see `lib.rs` for the list) and declare `required-features = ["internals"]`, so cargo skips them, clippy included, unless the feature is on. Beyond the re-exports, the feature compiles in three constructors and accessors the benches use (`Triangle2D::new`, which the unit tests also use, and `Renderer::tile_pool_mut` and `Renderer::merge_tile_result`, which are `#[doc(hidden)]`) and lifts the `expect(dead_code)` on items the re-exports make reachable, so it doesn't change the measured code. The frame benchmarks need no feature.
+**The microbenchmarks need the `internals` feature.** They use internal types from the `#[doc(hidden)]` `internals` module (see `lib.rs` for the list) and declare `required-features = ["internals"]`, so cargo skips them, clippy included, unless the feature is on. Beyond the re-exports, the feature compiles in three constructors and accessors the benches use (`Triangle2D::new`, which the unit tests also use, and `Renderer::tile_pool_mut` and `Renderer::merge_rendered_tile`, which are `#[doc(hidden)]`) and lifts the `expect(dead_code)` on items the re-exports make reachable, so it doesn't change the measured code. The frame benchmarks need no feature.
 
 ## Measuring performance
 
