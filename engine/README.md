@@ -13,7 +13,7 @@
 - Meshes and models (`Mesh`, `Model`, `ModelTransform`), with cube and sphere primitives
 - OBJ and MTL loading (`load_obj`, `load_mtl`)
 - Materials with ambient, diffuse, and specular colours, shininess, and texture slots (`Material`)
-- Textures with repeat or clamp wrapping and nearest or bilinear filtering (`Texture`, `TextureSampler`, `WrapMode`, `FilterMode`), sampled in scalar or SIMD shaders
+- Textures with repeat or clamp wrapping and nearest or bilinear filtering (`Texture`, `TextureSampler`, `WrapMode`, `FilterMode`), made from pixels or image files and sampled in scalar or SIMD shaders
 - Directional lights (`DirectionalLight`) to pass to shaders as uniforms
 - Render-to-texture: `Texture::from_render_target` copies any `RenderTarget` into a texture to sample in a later pass, and `Texture::update_from` refills it each frame, reusing its storage once earlier samplers are dropped
 - Multipass rendering and post-processing, demonstrated in the examples with chromatic aberration, vignette, greyscale, invert, Gaussian blur, Sobel edge detection, and bloom

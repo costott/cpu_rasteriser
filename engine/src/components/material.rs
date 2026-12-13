@@ -157,13 +157,8 @@ impl Material {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let checker = TextureSampler::new(
-    ///     Arc::from([Colour::BLACK, Colour::WHITE, Colour::WHITE, Colour::BLACK]),
-    ///     2,
-    ///     2,
-    ///     WrapMode::Repeat,
-    ///     FilterMode::Nearest,
-    /// );
+    /// let pixels = Arc::from([Colour::BLACK, Colour::WHITE, Colour::WHITE, Colour::BLACK]);
+    /// let checker = Texture::new(pixels, 2, 2).sampler(WrapMode::Repeat, FilterMode::Nearest);
     ///
     /// let floor = Material::new("floor".to_owned()).with_ambient_texture(checker);
     /// assert!(floor.ambient_texture.is_some());
@@ -183,13 +178,8 @@ impl Material {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let checker = TextureSampler::new(
-    ///     Arc::from([Colour::BLACK, Colour::WHITE, Colour::WHITE, Colour::BLACK]),
-    ///     2,
-    ///     2,
-    ///     WrapMode::Repeat,
-    ///     FilterMode::Nearest,
-    /// );
+    /// let pixels = Arc::from([Colour::BLACK, Colour::WHITE, Colour::WHITE, Colour::BLACK]);
+    /// let checker = Texture::new(pixels, 2, 2).sampler(WrapMode::Repeat, FilterMode::Nearest);
     ///
     /// let floor = Material::new("floor".to_owned()).with_diffuse_texture(checker);
     /// assert!(floor.diffuse_texture.is_some());
@@ -209,13 +199,8 @@ impl Material {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let checker = TextureSampler::new(
-    ///     Arc::from([Colour::BLACK, Colour::WHITE, Colour::WHITE, Colour::BLACK]),
-    ///     2,
-    ///     2,
-    ///     WrapMode::Repeat,
-    ///     FilterMode::Nearest,
-    /// );
+    /// let pixels = Arc::from([Colour::BLACK, Colour::WHITE, Colour::WHITE, Colour::BLACK]);
+    /// let checker = Texture::new(pixels, 2, 2).sampler(WrapMode::Repeat, FilterMode::Nearest);
     ///
     /// let floor = Material::new("floor".to_owned()).with_specular_texture(checker);
     /// assert!(floor.specular_texture.is_some());
@@ -235,13 +220,8 @@ impl Material {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// let checker = TextureSampler::new(
-    ///     Arc::from([Colour::BLACK, Colour::WHITE, Colour::WHITE, Colour::BLACK]),
-    ///     2,
-    ///     2,
-    ///     WrapMode::Repeat,
-    ///     FilterMode::Nearest,
-    /// );
+    /// let pixels = Arc::from([Colour::BLACK, Colour::WHITE, Colour::WHITE, Colour::BLACK]);
+    /// let checker = Texture::new(pixels, 2, 2).sampler(WrapMode::Repeat, FilterMode::Nearest);
     ///
     /// let floor = Material::new("floor".to_owned()).with_normal_texture(checker);
     /// assert!(floor.normal_texture.is_some());
