@@ -7,7 +7,7 @@ sources:
   - cpu_rasteriser/src/renderer.rs
   - cpu_rasteriser/src/tile.rs
   - cpu_rasteriser/src/graphics/fragment.rs
-verified: 031cdee
+verified: 15526e2
 ---
 
 # Buffers, colour and blending
@@ -29,7 +29,10 @@ verified: 031cdee
 
 ## `RenderTarget`
 
-A `RenderTarget` is a `FrameBuffer` plus an optional `DepthBuffer` (`with_depth()`). It is the only public way to get pixels out.
+A `RenderTarget<D>` is a `FrameBuffer`, plus a `DepthBuffer` when its attachment `D` is `Depth` (`with_depth()`) rather than `NoDepth`, the default. It is the only public way to get pixels out.
+
+- **Depth attachment:** `D` is a marker in a `PhantomData`, and the buffer is an `Option` that is `Some` exactly when `D` is `Depth`, because only `new` and `with_depth` build a target. `DepthAttachment` is sealed by a private supertrait, which turns a pass's depth load operation into a `LoadOp<f32>`. `NoDepth`'s load operation is `Infallible`, so `Some` can't be written for it.
+- **The sealed trait names no private type.** rustc counts a type in its signatures as reachable from outside the crate, so `DepthBuffer` there would leave its `expect(dead_code)`s unfulfilled.
 
 ## `Colour`
 

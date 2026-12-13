@@ -211,13 +211,14 @@ impl<V: Clone> Model<V> {
     /// # Ok(())
     /// # }
     /// ```
-    pub fn draw_to_render_pass<'pass, VS, FS, F>(
+    pub fn draw_to_render_pass<'pass, D, VS, FS, F>(
         &'pass self,
-        render_pass: &mut RenderPass<'_, 'pass>,
+        render_pass: &mut RenderPass<'_, 'pass, D>,
         pipeline: &'pass Pipeline<VS, FS>,
         vertex_uniforms: VS::Uniforms,
         make_fragment_uniforms: F,
     ) where
+        D: DepthAttachment,
         VS: VertexShader<Vertex = V>,
         FS: FragmentShader<VS::Varyings>,
         VS::Uniforms: Clone,
@@ -309,13 +310,14 @@ impl<V: Clone> Model<V> {
     /// # Ok(())
     /// # }
     /// ```
-    pub fn draw_to_render_pass_simd<'pass, VS, FS, F>(
+    pub fn draw_to_render_pass_simd<'pass, D, VS, FS, F>(
         &'pass self,
-        render_pass: &mut RenderPass<'_, 'pass>,
+        render_pass: &mut RenderPass<'_, 'pass, D>,
         pipeline: &'pass SimdPipeline<VS, FS>,
         vertex_uniforms: VS::Uniforms,
         make_fragment_uniforms: F,
     ) where
+        D: DepthAttachment,
         VS: VertexShader<Vertex = V>,
         VS::Varyings: SimdInterpolate,
         FS: FragmentShaderSimd<VS::Varyings> + Send + Sync + 'static,

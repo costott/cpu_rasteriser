@@ -99,7 +99,7 @@ impl Texture {
     /// # Examples
     ///
     /// See [`Texture::update_from`].
-    pub fn from_render_target(render_target: &RenderTarget) -> Self {
+    pub fn from_render_target<D: DepthAttachment>(render_target: &RenderTarget<D>) -> Self {
         Self {
             width: render_target.width() as u32,
             height: render_target.height() as u32,
@@ -129,7 +129,7 @@ impl Texture {
     ///     assert_eq!((sampler.width(), sampler.height()), (4, 2));
     /// }
     /// ```
-    pub fn update_from(&mut self, render_target: &RenderTarget) {
+    pub fn update_from<D: DepthAttachment>(&mut self, render_target: &RenderTarget<D>) {
         let len = render_target.width() * render_target.height();
 
         if let Some(pixels) = Arc::get_mut(&mut self.pixels).filter(|pixels| pixels.len() == len) {
@@ -142,7 +142,7 @@ impl Texture {
         self.height = render_target.height() as u32;
     }
 
-    fn copy_pixels(render_target: &RenderTarget) -> Arc<[Colour]> {
+    fn copy_pixels<D: DepthAttachment>(render_target: &RenderTarget<D>) -> Arc<[Colour]> {
         let len = render_target.width() * render_target.height();
         let mut pixels: Arc<[Colour]> = std::iter::repeat_n(Colour::BLACK, len).collect();
         render_target.write_pixels(Arc::get_mut(&mut pixels).expect("a new Arc is unique"));

@@ -11,7 +11,7 @@ sources:
   - engine/src/loaders/values.rs
   - engine/src/loaders/obj.rs
   - engine/src/loaders/mtl.rs
-verified: ffed0e7
+verified: 15526e2
 ---
 
 # Engine crate
@@ -20,7 +20,7 @@ The user-facing API is described in `engine/README.md`. This document covers int
 
 ## Backends (`engine.rs`)
 
-- **Common interface:** `EngineBackend::run(app)` is implemented by `WinitEngine` (winit with a softbuffer surface) and `MinifbEngine`. Each backend owns the `Renderer` and a presentation `RenderTarget` that has a depth buffer.
+- **Common interface:** `EngineBackend::run(app)` is implemented by `WinitEngine` (winit with a softbuffer surface) and `MinifbEngine`. Each backend owns the `Renderer` and a presentation `RenderTarget<Depth>`.
 - **Frame flow:** compute `dt`, call `app.update(dt)`, then `app.render(&mut RenderContext)`, then `presentation_target.write_pixels_u32` packs the pixels straight into the window buffer without allocating.
 - **Winit specifics:**
   - The presentation target starts at 640×360 whatever the window attributes say. It is resized on `resumed` and `Resized`. Zero-size resizes are ignored.

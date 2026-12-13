@@ -273,8 +273,9 @@ pub trait Application {
 
 /// Access to the renderer and the presentation target during [`Application::render`].
 ///
-/// The presentation target is the [`RenderTarget`] the window shows. It has a depth buffer, and
-/// the backend keeps it the size of the window. Only the backend creates a `RenderContext`.
+/// The presentation target is the [`RenderTarget`] the window shows. It has a depth buffer
+/// (it is a `RenderTarget<Depth>`), and the backend keeps it the size of the window. Only the
+/// backend creates a `RenderContext`.
 ///
 /// # Examples
 ///
@@ -283,12 +284,12 @@ pub trait Application {
 #[derive(Debug)]
 pub struct RenderContext<'a> {
     renderer: &'a mut Renderer,
-    presentation_target: &'a mut RenderTarget,
+    presentation_target: &'a mut RenderTarget<Depth>,
 }
 impl<'a> RenderContext<'a> {
     pub(crate) fn new(
         renderer: &'a mut Renderer,
-        presentation_target: &'a mut RenderTarget,
+        presentation_target: &'a mut RenderTarget<Depth>,
     ) -> Self {
         Self {
             renderer,
@@ -303,7 +304,7 @@ impl<'a> RenderContext<'a> {
     /// # Examples
     ///
     /// See [`Application`].
-    pub fn presentation_target(&self) -> &RenderTarget {
+    pub fn presentation_target(&self) -> &RenderTarget<Depth> {
         self.presentation_target
     }
 
@@ -340,7 +341,7 @@ impl<'a> RenderContext<'a> {
     /// ```
     pub fn begin_presentation_pass<'pass>(
         &'pass mut self,
-        descriptor: RenderPassDescriptor,
+        descriptor: RenderPassDescriptor<Depth>,
     ) -> PresentationPass<'pass, 'pass> {
         PresentationPass::new(
             self.renderer
@@ -354,9 +355,7 @@ impl<'a> RenderContext<'a> {
     /// [`Texture`](crate::components::texture::Texture), and sample that in the presentation
     /// pass. Finish the pass with [`RenderPass::finish`] before beginning the next one.
     ///
-    /// # Panics
-    ///
-    /// Panics if `descriptor` sets a depth load operation and `target` has no depth buffer.
+    /// `target` may have a depth buffer or not (see [`DepthAttachment`]).
     ///
     /// # Examples
     ///
@@ -367,7 +366,7 @@ impl<'a> RenderContext<'a> {
     /// use engine::prelude::*;
     ///
     /// struct PostProcessApp {
-    ///     scene_target: RenderTarget,
+    ///     scene_target: RenderTarget<Depth>,
     ///     scene_texture: Texture,
     /// }
     ///
@@ -401,11 +400,11 @@ impl<'a> RenderContext<'a> {
     ///     }
     /// }
     /// ```
-    pub fn begin_render_pass<'pass>(
+    pub fn begin_render_pass<'pass, D: DepthAttachment>(
         &'pass mut self,
-        target: &'pass mut RenderTarget,
-        descriptor: RenderPassDescriptor,
-    ) -> RenderPass<'pass, 'pass> {
+        target: &'pass mut RenderTarget<D>,
+        descriptor: RenderPassDescriptor<D>,
+    ) -> RenderPass<'pass, 'pass, D> {
         self.renderer.begin_render_pass(target, descriptor)
     }
 }
@@ -423,10 +422,10 @@ impl<'a> RenderContext<'a> {
 /// See [`Application`].
 #[derive(Debug)]
 pub struct PresentationPass<'a, 'b> {
-    render_pass: RenderPass<'a, 'b>,
+    render_pass: RenderPass<'a, 'b, Depth>,
 }
 impl<'a, 'b> PresentationPass<'a, 'b> {
-    pub(crate) fn new(render_pass: RenderPass<'a, 'b>) -> Self {
+    pub(crate) fn new(render_pass: RenderPass<'a, 'b, Depth>) -> Self {
         Self { render_pass }
     }
 
@@ -443,7 +442,7 @@ impl<'a, 'b> PresentationPass<'a, 'b> {
     /// use cpu_rasteriser::prelude::*;
     /// use engine::prelude::*;
     ///
-    /// fn draw_scene(_pass: &mut RenderPass<'_, '_>) {
+    /// fn draw_scene<D: DepthAttachment>(_pass: &mut RenderPass<'_, '_, D>) {
     ///     // ... record draw calls ...
     /// }
     ///
@@ -464,7 +463,7 @@ impl<'a, 'b> PresentationPass<'a, 'b> {
     ///     }
     /// }
     /// ```
-    pub fn render_pass_mut(&mut self) -> &mut RenderPass<'a, 'b> {
+    pub fn render_pass_mut(&mut self) -> &mut RenderPass<'a, 'b, Depth> {
         &mut self.render_pass
     }
 
@@ -480,7 +479,7 @@ impl<'a, 'b> PresentationPass<'a, 'b> {
     }
 }
 impl<'a, 'b> std::ops::Deref for PresentationPass<'a, 'b> {
-    type Target = RenderPass<'a, 'b>;
+    type Target = RenderPass<'a, 'b, Depth>;
 
     fn deref(&self) -> &Self::Target {
         &self.render_pass

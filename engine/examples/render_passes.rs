@@ -391,7 +391,7 @@ impl FragmentShader<PostProcessVaryings> for SobelEdgeDetectionFragmentShader {
 trait PostProcessPipeline {
     fn draw<'a>(
         &'a self,
-        pass: &mut RenderPass<'a, 'a>,
+        pass: &mut RenderPass<'a, 'a, Depth>,
         quad: &'a Model<ObjVertex>,
         texture: Arc<TextureSampler>,
         time: f32,
@@ -404,7 +404,7 @@ where
 {
     fn draw<'a>(
         &'a self,
-        pass: &mut RenderPass<'a, 'a>,
+        pass: &mut RenderPass<'a, 'a, Depth>,
         quad: &'a Model<ObjVertex>,
         texture: Arc<TextureSampler>,
         time: f32,
@@ -431,7 +431,7 @@ struct MultipassApp {
 
     fullscreen_quad: Model<ObjVertex>,
 
-    scene_target: RenderTarget,
+    scene_target: RenderTarget<Depth>,
     scene_texture: Texture,
 
     cloud_pipeline: Pipeline<CloudVertexShader, CloudFragmentShader>,

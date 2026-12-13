@@ -13,7 +13,7 @@
 - Homogeneous clipping, back-face culling (`CullingMode`), and perspective-correct interpolation
 - Depth testing and depth writes, configured per pipeline (`DepthState`)
 - Colour blending with 5 operations and 10 factors (`BlendState`, `BlendOp`, `BlendFactor`), and `BlendState::ALPHA_BLEND` and `BlendState::ADDITIVE` presets
-- Explicit render targets (`RenderTarget`), independent of any window, with an optional depth buffer
+- Explicit render targets (`RenderTarget`), independent of any window, with an optional depth buffer that is part of the target's type, so a pass can't ask for depth on a target without one
 - Render passes (`RenderPass`) with a `LoadOp::Clear` or `LoadOp::Load` for colour and depth, so passes can be chained onto one target or render offscreen for a later pass to use
 - Viewports (`Viewport`) for drawing into part of a target
 - Multithreaded rendering that preserves draw order

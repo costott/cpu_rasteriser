@@ -16,7 +16,7 @@ pub(crate) fn check(
     case: &str,
     implementation: Implementation,
     workload: &Workload,
-    target: &RenderTarget,
+    target: &RenderTarget<Depth>,
 ) {
     let name = format!("frame/{case}/{}", implementation.name());
     let pixels = target.pixels();
