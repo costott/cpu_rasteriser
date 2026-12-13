@@ -165,11 +165,7 @@ impl<V: Interpolate> Triangle2D<V> {
                     1.0 / inv_w
                 };
 
-                callback(Fragment::new(
-                    (x, y).into(),
-                    depth,
-                    varyings.scale(perspective),
-                ));
+                callback(Fragment::new(x, y, depth, varyings.scale(perspective)));
 
                 depth += depth_step;
                 inv_w += inv_w_step;
@@ -682,14 +678,14 @@ mod tests {
         let mut pixels = Vec::new();
 
         triangle.rasterise_segment(bounds(), |fragment| {
-            pixels.push(fragment.position);
+            pixels.push((fragment.x, fragment.y));
         });
 
-        assert!(pixels.contains(&Vec2::new(0.0, 0.0)));
-        assert!(pixels.contains(&Vec2::new(1.0, 0.0)));
-        assert!(pixels.contains(&Vec2::new(0.0, 1.0)));
+        assert!(pixels.contains(&(0, 0)));
+        assert!(pixels.contains(&(1, 0)));
+        assert!(pixels.contains(&(0, 1)));
 
-        assert!(!pixels.contains(&Vec2::new(3.0, 3.0)));
+        assert!(!pixels.contains(&(3, 3)));
     }
 
     #[test]
@@ -706,10 +702,7 @@ mod tests {
             fragments.push(fragment);
         });
 
-        let fragment = fragments
-            .iter()
-            .find(|f| f.position == Vec2::new(1.0, 1.0))
-            .unwrap();
+        let fragment = fragments.iter().find(|f| (f.x, f.y) == (1, 1)).unwrap();
 
         assert!(fragment.varyings.colour.x < 1.0);
         assert!(fragment.varyings.colour.y > 0.0);
@@ -732,10 +725,7 @@ mod tests {
         };
 
         triangle.rasterise_segment(rect, |fragment| {
-            assert!(fragment.position.x >= 1.0);
-            assert!(fragment.position.x < 2.0);
-            assert!(fragment.position.y >= 1.0);
-            assert!(fragment.position.y < 2.0);
+            assert_eq!((fragment.x, fragment.y), (1, 1));
         });
     }
 
@@ -833,9 +823,9 @@ mod tests {
         assert_eq!(scalar_fragments.len(), simd_fragments.len(),);
 
         for (scalar, simd) in scalar_fragments.iter().zip(&simd_fragments) {
-            assert_eq!(scalar.position.x as i32, simd.0,);
+            assert_eq!(scalar.x, simd.0,);
 
-            assert_eq!(scalar.position.y as i32, simd.1,);
+            assert_eq!(scalar.y, simd.1,);
 
             assert!((scalar.depth - simd.2).abs() < 1e-5);
 

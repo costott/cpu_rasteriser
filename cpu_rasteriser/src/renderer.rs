@@ -1981,37 +1981,35 @@ where
         mut depthbuffer: Option<&mut DepthBuffer>,
         bounds: Rect,
     ) {
-        self.triangle.rasterise_segment(bounds, |mut fragment| {
-            fragment.position.x -= bounds.min_x as f32;
-            fragment.position.y -= bounds.min_y as f32;
+        self.triangle.rasterise_segment(bounds, |fragment| {
+            let x = (fragment.x - bounds.min_x) as usize;
+            let y = (fragment.y - bounds.min_y) as usize;
 
             if self.depth_state.test_enabled {
                 let depthbuffer = depthbuffer.as_deref_mut().expect(
                     "draw rejects depth-testing pipelines in passes without a depth buffer",
                 );
 
-                if fragment.depth >= depthbuffer.get(fragment.position) {
+                if fragment.depth >= depthbuffer.get(x, y) {
                     return;
                 }
             }
 
             let src = self.shader.shade(fragment.varyings, self.uniforms.as_ref());
-            let dst = framebuffer
-                .get_pixel(fragment.position)
-                .unwrap_or(Colour::BLACK);
+            let dst = framebuffer.get_pixel(x, y).unwrap_or(Colour::BLACK);
 
             let colour = match self.blend_state {
                 Some(blend_state) => blend_state.apply(src, dst),
                 None => src,
             };
-            framebuffer.set_pixel(fragment.position, colour);
+            framebuffer.set_pixel(x, y, colour);
 
             if self.depth_state.write_enabled {
                 let depthbuffer = depthbuffer.as_deref_mut().expect(
                     "draw rejects depth-writing pipelines in passes without a depth buffer",
                 );
 
-                depthbuffer.set_depth(fragment.position, fragment.depth);
+                depthbuffer.set_depth(x, y, fragment.depth);
             }
         });
     }

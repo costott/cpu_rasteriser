@@ -11,8 +11,7 @@ use crate::prelude::*;
 /// stays inside the allocation; the unchecked 8-wide methods rely on this. Padding elements aren't
 /// part of the buffer's contents and hold unspecified values.
 ///
-/// Methods that take a [`Vec2`](crate::Vec2) position truncate its coordinates towards zero, so
-/// a position addresses the pixel that contains it.
+/// Pixel positions are a column `x` and a row `y`, counted from 0 at the top-left pixel.
 pub struct FrameBuffer {
     pixels: Grid<Colour>, // TODO: change to SoA layout for better SIMD performance - separate Vec<f32> for each channel, as rn profiling shows performance is dominated by branch misprediction in scalar loop of rasteriser callback, so need a set8_unchecked_with_mask
 }
@@ -82,16 +81,8 @@ impl FrameBuffer {
         self.pixels.index_unchecked(x, y)
     }
 
-    /// Sets the pixel at `p` to `colour`, or does nothing if `p` is outside the buffer.
-    ///
-    /// # Known issues
-    ///
-    /// - A negative or NaN coordinate truncates to 0, so the call sets a pixel in column or row 0
-    ///   instead of doing nothing ([#60](https://github.com/costott/cpu_rasteriser/issues/60)).
-    pub fn set_pixel(&mut self, p: Vec2, colour: Colour) {
-        let x = p.x as usize;
-        let y = p.y as usize;
-
+    /// Sets the pixel at (`x`, `y`) to `colour`, or does nothing if it is outside the buffer.
+    pub fn set_pixel(&mut self, x: usize, y: usize, colour: Colour) {
         if x >= self.width() || y >= self.height() {
             return;
         }
@@ -117,17 +108,9 @@ impl FrameBuffer {
         }
     }
 
-    /// Returns the colour of the pixel at `p`, or `None` if `p` is outside the buffer.
-    ///
-    /// # Known issues
-    ///
-    /// - A negative or NaN coordinate truncates to 0, so the call reads a pixel in column or row 0
-    ///   instead of returning `None` ([#60](https://github.com/costott/cpu_rasteriser/issues/60)).
+    /// Returns the colour of the pixel at (`x`, `y`), or `None` if it is outside the buffer.
     #[inline(always)]
-    pub fn get_pixel(&self, p: Vec2) -> Option<Colour> {
-        let x = p.x as usize;
-        let y = p.y as usize;
-
+    pub fn get_pixel(&self, x: usize, y: usize) -> Option<Colour> {
         if x >= self.width() || y >= self.height() {
             return None;
         }
@@ -258,20 +241,20 @@ impl FrameBuffer {
 }
 /// Unused methods, kept for now.
 impl FrameBuffer {
-    /// Sets the pixel at `p` to `colour`, without bounds checks.
+    /// Sets the pixel at (`x`, `y`) to `colour`, without bounds checks.
     ///
     /// # Safety
     ///
-    /// `p` must lie inside the framebuffer: `p.x as usize < self.width()` and
-    /// `p.y as usize < self.height()`.
+    /// The pixel must lie inside the framebuffer: `x < self.width()` and `y < self.height()`.
     #[inline(always)]
     #[cfg_attr(
         not(feature = "internals"),
         expect(dead_code, reason = "unused; kept rather than deleted for now")
     )]
-    pub unsafe fn set_pixel_unchecked(&mut self, p: Vec2, colour: Colour) {
-        let index = self.index(p.x as usize, p.y as usize);
-        // SAFETY: the caller guarantees `p` lies inside the framebuffer, so `index` is in bounds.
+    pub unsafe fn set_pixel_unchecked(&mut self, x: usize, y: usize, colour: Colour) {
+        let index = self.index(x, y);
+        // SAFETY: the caller guarantees the pixel lies inside the framebuffer, so `index` is in
+        // bounds.
         unsafe {
             *self.pixels.as_mut_slice().get_unchecked_mut(index) = colour;
         }
@@ -476,21 +459,21 @@ impl FrameBuffer {
         unsafe { self.set8_b_unchecked(index, new_pixels) };
     }
 
-    /// Returns the colour of the pixel at `p`, without bounds checks.
+    /// Returns the colour of the pixel at (`x`, `y`), without bounds checks.
     ///
     /// # Safety
     ///
-    /// `p` must lie inside the framebuffer: `p.x as usize < self.width()` and
-    /// `p.y as usize < self.height()`.
+    /// The pixel must lie inside the framebuffer: `x < self.width()` and `y < self.height()`.
     #[inline(always)]
     #[cfg_attr(
         not(feature = "internals"),
         expect(dead_code, reason = "unused; kept rather than deleted for now")
     )]
-    pub unsafe fn get_pixel_unchecked(&self, p: Vec2) -> Colour {
-        let index = self.index(p.x as usize, p.y as usize);
+    pub unsafe fn get_pixel_unchecked(&self, x: usize, y: usize) -> Colour {
+        let index = self.index(x, y);
 
-        // SAFETY: the caller guarantees `p` lies inside the framebuffer, so `index` is in bounds.
+        // SAFETY: the caller guarantees the pixel lies inside the framebuffer, so `index` is in
+        // bounds.
         unsafe { *self.pixels.as_slice().get_unchecked(index) }
     }
 
@@ -624,7 +607,7 @@ mod tests {
                 if (x + y) % 17 == 0 {
                     colour.g = f32::NAN;
                 }
-                framebuffer.set_pixel(Vec2::new(x as f32, y as f32), colour);
+                framebuffer.set_pixel(x, y, colour);
             }
         }
 
@@ -636,6 +619,21 @@ mod tests {
             .iter()
             .map(|c| [c.r, c.g, c.b, c.a].map(f32::to_bits))
             .collect()
+    }
+
+    #[test]
+    fn positions_outside_the_buffer_are_neither_read_nor_written() {
+        let mut framebuffer = filled(5, 3);
+        let before = bits(&framebuffer.pixels_compact());
+
+        // In storage, (5, 0) is row 0's padding and (16, 0) is row 1's first pixel.
+        for (x, y) in [(5, 0), (16, 0), (0, 3), (usize::MAX, 0), (0, usize::MAX)] {
+            framebuffer.set_pixel(x, y, Colour::RED);
+
+            assert!(framebuffer.get_pixel(x, y).is_none(), "({x}, {y})");
+        }
+
+        assert_eq!(bits(&framebuffer.pixels_compact()), before);
     }
 
     #[test]

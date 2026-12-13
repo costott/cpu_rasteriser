@@ -7,7 +7,7 @@ use criterion::{BatchSize, Criterion, Throughput};
 
 use crate::buffers::{
     EDGE_HEIGHT, TILE, TILE_ORIGIN, bench_loads, bench_stores, buffers_group, group_spans, inputs,
-    pixel_spans, position,
+    pixel_spans,
 };
 use crate::fixtures::{TARGET_EXTENT, Variant, register, unit};
 
@@ -34,13 +34,7 @@ pub(super) fn benchmark_framebuffer_access(c: &mut Criterion) {
         Variant::Scalar,
         &framebuffer,
         pixel_spans,
-        |framebuffer, x, y| {
-            fold(
-                framebuffer
-                    .get_pixel(position(x, y))
-                    .unwrap_or(Colour::BLACK),
-            )
-        },
+        |framebuffer, x, y| fold(framebuffer.get_pixel(x, y).unwrap_or(Colour::BLACK)),
     );
     bench_loads(
         &mut group,
@@ -62,7 +56,7 @@ pub(super) fn benchmark_framebuffer_access(c: &mut Criterion) {
         &mut framebuffer,
         pixel_spans,
         &colours,
-        |framebuffer, x, y, colour| framebuffer.set_pixel(position(x, y), colour),
+        |framebuffer, x, y, colour| framebuffer.set_pixel(x, y, colour),
     );
     bench_stores(
         &mut group,
@@ -174,7 +168,7 @@ fn tile_framebuffer() -> FrameBuffer {
     let mut framebuffer = FrameBuffer::new(TILE, TILE);
     for y in 0..TILE {
         for x in 0..TILE {
-            framebuffer.set_pixel(position(x, y), colour_at(x, y));
+            framebuffer.set_pixel(x, y, colour_at(x, y));
         }
     }
     framebuffer

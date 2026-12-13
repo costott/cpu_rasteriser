@@ -200,11 +200,6 @@ const fn span_start(y: usize) -> usize {
     MIN_SPAN_START + y % (MAX_SPAN_START - MIN_SPAN_START + 1)
 }
 
-/// Returns the position the scalar accessors take for pixel (`x`, `y`).
-fn position(x: usize, y: usize) -> Vec2 {
-    Vec2::new(x as f32, y as f32)
-}
-
 /// Returns `value` for the eight pixels of the group starting at (`x`, `y`), one per lane. Lanes
 /// past the tile's right edge take the values their positions would have.
 fn lanes(x: usize, y: usize, value: impl Fn(usize, usize) -> f32) -> f32x8 {
