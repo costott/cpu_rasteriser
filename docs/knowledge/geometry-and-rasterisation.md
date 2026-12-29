@@ -15,7 +15,7 @@ sources:
   - cpu_rasteriser/src/colour.rs
   - cpu_rasteriser/src/renderer.rs
   - cpu_rasteriser/src/depthbuffer.rs
-verified: ffed0e7
+verified: 7572bb0
 ---
 
 # Geometry processing and rasterisation
@@ -31,6 +31,7 @@ verified: ffed0e7
 
 1. **Vertex stage:** the vertex shader runs once per triangle corner. Indexed vertices are cloned per triangle (`Primitive::triangles`), so shared vertices are shaded again for every triangle that uses them. There is no post-transform cache.
 2. **Clipping** (`clip_triangle`): Sutherland–Hodgman in homogeneous clip space against six planes, in the order left, right, top, bottom, near, far. Signed distances are `w ± x`, `w ± y` and `w ± z`, so the near plane is `z = −w`.
+   - Each corner is tested against every plane first. A triangle with all corners inside every plane passes through unchanged, and one with all corners outside the same plane is rejected. Neither allocates. Only the rest are clipped.
    - Each plane's output polygon is re-triangulated before the next plane (`triangulate`, a fan for 4 vertices). Clipping one triangle against one plane yields 0, 3 or 4 vertices, so other counts are discarded.
    - Varyings are interpolated linearly in clip space, which is correct before the perspective divide.
 3. **To screen:** divide by w, apply the viewport mapping, and store `inv_w = 1/w` and `varyings · inv_w`.

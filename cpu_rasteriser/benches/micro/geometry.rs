@@ -66,16 +66,16 @@ fn benchmark_geometry(c: &mut Criterion) {
                 let culling_mode = black_box(culling_mode);
                 let mut total = 0.0;
                 for triangle in black_box(&triangles) {
-                    let screen = GeometryProcessor::process_triangle(
+                    let triangles = GeometryProcessor::process_triangle(
                         Triangle3D::new(triangle.a.clone(), triangle.b.clone(), triangle.c.clone()),
                         &PassThrough,
                         &(),
                         viewport,
                         culling_mode,
                     );
-                    total += screen.len() as f32;
-                    for triangle in &screen {
-                        total += triangle.a.position.x
+                    for triangle in triangles {
+                        total += 1.0
+                            + triangle.a.position.x
                             + triangle.b.position.y
                             + triangle.c.inv_w
                             + triangle.c.varyings.sum();
@@ -97,10 +97,9 @@ fn benchmark_geometry(c: &mut Criterion) {
             bench.iter(|| {
                 let mut total = 0.0;
                 for triangle in black_box(&triangles) {
-                    let pieces = clip_triangle(triangle.clone());
-                    total += pieces.len() as f32;
-                    for piece in &pieces {
-                        total += piece.a.position.x
+                    for piece in clip_triangle(triangle.clone()) {
+                        total += 1.0
+                            + piece.a.position.x
                             + piece.b.position.y
                             + piece.c.position.w
                             + piece.c.varyings.sum();

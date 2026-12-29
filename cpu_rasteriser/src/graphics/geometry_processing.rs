@@ -13,7 +13,7 @@ impl GeometryProcessor {
     /// pieces to `viewport`, and drops the back-facing ones when `culling_mode` is
     /// [`CullingMode::BackFace`].
     ///
-    /// Returns no triangles for one that is culled or lies outside the view volume, and more
+    /// Yields no triangles for one that is culled or lies outside the view volume, and more
     /// than one when clipping splits it.
     pub fn process_triangle<VS>(
         triangle: Triangle3D<VS::Vertex>,
@@ -21,7 +21,7 @@ impl GeometryProcessor {
         vertex_uniforms: &VS::Uniforms,
         viewport: &Viewport,
         culling_mode: CullingMode,
-    ) -> Vec<Triangle2D<VS::Varyings>>
+    ) -> impl Iterator<Item = Triangle2D<VS::Varyings>>
     where
         VS: VertexShader,
     {
@@ -29,13 +29,11 @@ impl GeometryProcessor {
 
         // Clipping and backface culling
         clip_triangle(triangle_clip)
-            .into_iter()
             .map(|triangle| Self::triangle_clip_to_screen(triangle, viewport))
-            .filter(|triangle| {
+            .filter(move |triangle| {
                 !matches!(culling_mode, CullingMode::BackFace)
                     || !Self::is_back_facing_screen(triangle)
             })
-            .collect()
     }
 
     /// Process a triangle through the vertex shader
@@ -179,7 +177,7 @@ mod tests {
             CullingMode::BackFace,
         );
 
-        assert_eq!(triangles.len(), 1);
+        assert_eq!(triangles.count(), 1);
     }
 
     #[test]
@@ -194,7 +192,7 @@ mod tests {
             CullingMode::BackFace,
         );
 
-        assert!(triangles.is_empty());
+        assert_eq!(triangles.count(), 0);
     }
 
     #[test]
@@ -209,14 +207,14 @@ mod tests {
             CullingMode::None,
         );
 
-        assert_eq!(triangles.len(), 1);
+        assert_eq!(triangles.count(), 1);
     }
 
     #[test]
     fn process_triangle_converts_vertices_to_screen_space() {
         let viewport = Viewport::new(0, 0, 100, 100);
 
-        let triangles = GeometryProcessor::process_triangle(
+        let mut triangles = GeometryProcessor::process_triangle(
             front_facing_triangle(),
             &TestVertexShader,
             &TestUniforms,
@@ -224,7 +222,7 @@ mod tests {
             CullingMode::None,
         );
 
-        let tri = &triangles[0];
+        let tri = triangles.next().unwrap();
 
         for vertex in [&tri.a, &tri.b, &tri.c] {
             assert!(vertex.position.x >= 0.0);
@@ -246,7 +244,7 @@ mod tests {
             CullingMode::BackFace,
         );
 
-        assert_eq!(triangles.len(), 1);
+        assert_eq!(triangles.count(), 1);
     }
 
     #[test]
@@ -267,7 +265,7 @@ mod tests {
             CullingMode::None,
         );
 
-        assert!(!triangles.is_empty());
+        assert_ne!(triangles.count(), 0);
     }
 
     #[test]
@@ -288,6 +286,6 @@ mod tests {
             CullingMode::None,
         );
 
-        assert!(triangles.is_empty());
+        assert_eq!(triangles.count(), 0);
     }
 }
