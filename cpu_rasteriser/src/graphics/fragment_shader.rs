@@ -239,8 +239,8 @@ where
 /// - With [`BlendState`], a [`SimdPipeline`] leaves different alpha in the target from a
 ///   [`Pipeline`] with an equivalent scalar shader
 ///   ([#18](https://github.com/costott/cpu_rasteriser/issues/18)).
-/// - The varyings can differ from those a [`Pipeline`] gives the same pixel by more than expected;
-///   the cause hasn't been investigated
+/// - The perspective correction uses an approximate reciprocal, whose error makes the varyings
+///   differ from those a [`Pipeline`] gives the same pixel by more than intended
 ///   ([#21](https://github.com/costott/cpu_rasteriser/issues/21)).
 /// - A panic in [`shade_simd`](Self::shade_simd) doesn't reach the caller: [`RenderPass::finish`]
 ///   returns normally, and the region of the target around the pixels it was shading keeps its

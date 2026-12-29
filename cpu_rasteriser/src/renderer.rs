@@ -785,8 +785,8 @@ where
 ///
 /// # Known issues
 ///
-/// - The varyings can differ from those a [`Pipeline`] gives the same pixel by more than expected;
-///   the cause hasn't been investigated
+/// - The perspective correction uses an approximate reciprocal, whose error makes the varyings
+///   differ from those a [`Pipeline`] gives the same pixel by more than intended
 ///   ([#21](https://github.com/costott/cpu_rasteriser/issues/21)).
 pub struct SimdPipeline<VS, FS>
 where
