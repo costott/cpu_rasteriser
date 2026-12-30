@@ -217,18 +217,11 @@ where
     ///
     /// The depth and varyings of a covered pixel are the weighted means that
     /// [`rasterise_segment`](Self::rasterise_segment) describes, without its exception for a small
-    /// `1/w`. The perspective correction uses an approximate reciprocal, which gives the varyings
-    /// a relative error of at most 1.5 × 2⁻¹².
+    /// `1/w`.
     ///
     /// # Panics
     ///
     /// Panics if the `y` position of a vertex is NaN.
-    ///
-    /// # Known issues
-    ///
-    /// - The error of the approximate reciprocal makes the varyings differ from those
-    ///   [`rasterise_segment`](Self::rasterise_segment) gives the same pixel by more than intended
-    ///   ([#21](https://github.com/costott/cpu_rasteriser/issues/21)).
     pub fn rasterise_segment_simd<F>(&self, bounds: crate::renderer::Rect, mut simd_callback: F)
     where
         F: FnMut(FragmentSimd<V>),
@@ -256,7 +249,7 @@ where
             let mut x = columns.start;
 
             while x + 8 <= columns.end {
-                let perspective8 = inv_w8.recip();
+                let perspective8 = f32x8::ONE / inv_w8;
                 let corrected_varyings8 = V::simd_perspective(varyings8, perspective8);
 
                 simd_callback(FragmentSimd::new(
@@ -278,7 +271,7 @@ where
             let remaining = (columns.end - x) as usize;
 
             if remaining != 0 {
-                let perspective8 = inv_w8.recip();
+                let perspective8 = f32x8::ONE / inv_w8;
                 let corrected_varyings8 = V::simd_perspective(varyings8, perspective8);
 
                 simd_callback(FragmentSimd::new(
@@ -837,8 +830,8 @@ mod tests {
         pixels.iter().map(|pixel| pixel.position).collect()
     }
 
-    /// Provisional: above the rounding of both paths, and the error of the approximate reciprocal
-    /// in the SIMD one, at most 1.5 × 2⁻¹² of a colour of at most 1.
+    /// Provisional: above the rounding of both paths, which the division by the smallest `1/w`
+    /// magnifies.
     const TOLERANCE: f32 = 1e-3;
 
     #[test]

@@ -47,7 +47,6 @@ Run these from the workspace root.
 `target-cpu=native` applies to every build in the workspace, whichever directory cargo runs from; see `testing-and-benchmarks.md`. Compare performance only between builds with the same build configuration.
 
 **Test baseline**, so new failures can be told apart from old ones: every test and doctest in the workspace passes, and none are ignored, except these known failures in `cpu_rasteriser`:
-- `graphics::triangle::tests::rasterise_simd_matches_scalar` ([#21](https://github.com/costott/cpu_rasteriser/issues/21)).
 - `renderer::tests::blend_factor_resolve` and `renderer::tests::blend_state_reverse_subtract` ([#18](https://github.com/costott/cpu_rasteriser/issues/18)).
 
 Update this list when a known failure is fixed or a new one is accepted.

@@ -4,11 +4,9 @@ use crate::frame::Implementation;
 use crate::workloads::{CLEAR, FAR, Workload};
 
 /// The largest difference between a colour channel of the mean colour and its expected value.
-/// Provisional: above the error of the approximate reciprocal (`rcpps`, relative error at most
-/// 1.5 × 2⁻¹²) that the SIMD path's perspective correction uses, which scales every colour channel
-/// of at most 1, and far below the differences between the colours the layers contribute. Issue
-/// #35 tunes it.
-const TOLERANCE: f32 = 1e-3;
+/// Provisional: above the rounding of colour channels of at most 1, and far below the differences
+/// between the colours the layers contribute. Issue #35 tunes it.
+const TOLERANCE: f32 = 1e-5;
 
 /// Panics unless `target`, rendered from `workload` by `implementation`, covers the pixels and has
 /// the mean colour that `workload` is built to produce.
