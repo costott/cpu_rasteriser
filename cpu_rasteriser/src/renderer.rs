@@ -778,16 +778,10 @@ where
 /// pass.finish();
 ///
 /// let pixel = target.pixels()[15 * 16]; // bottom-left corner
-/// assert!((pixel.r - 1.0).abs() < 1e-3);
+/// assert!((pixel.r - 1.0).abs() <= f32::EPSILON);
 /// # Ok(())
 /// # }
 /// ```
-///
-/// # Known issues
-///
-/// - The perspective correction uses an approximate reciprocal, whose error makes the varyings
-///   differ from those a [`Pipeline`] gives the same pixel by more than intended
-///   ([#21](https://github.com/costott/cpu_rasteriser/issues/21)).
 pub struct SimdPipeline<VS, FS>
 where
     VS: VertexShader,
