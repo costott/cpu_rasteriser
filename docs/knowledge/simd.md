@@ -14,7 +14,7 @@ sources:
   - .cargo/config.toml
   - rasteriser_macros/src/lib.rs
   - engine/src/components/texture.rs
-verified: b3b02d8
+verified: 68deb20
 ---
 
 # SIMD path
@@ -29,10 +29,10 @@ The path is selected at compile time per draw. `SimdPipeline` plus `RenderPass::
 
 ## Rasterisation (`Triangle2D::rasterise_segment_simd`)
 
-- **Same as scalar:** the edge setup and coverage rules are the scalar ones (see `geometry-and-rasterisation.md`).
+- **Same spans as scalar:** both paths fill the spans of `Triangle2D::for_each_span`, which also gives the values at the start of each span and their step (see `geometry-and-rasterisation.md`).
 - **Spans:** each span is processed in groups of 8 consecutive pixels starting at `x_start`. Groups are **not aligned** to multiples of 8.
 - **Tail:** the last partial group uses `mask_for_lanes(remaining)`. Lane masks are `f32x8` values holding all-ones bit patterns.
-- **Interpolation:** lane values come from `SimdInterpolate::simd_step` (base + lane index × step). Each group advances with `simd_add_scaled` by 8 steps, and `simd_perspective` applies perspective correction.
+- **Interpolation:** lane values come from `SimdInterpolate::simd_step` (base + lane index × step), with one step per span. Each group advances with `simd_add_scaled` by 8 steps, and `simd_perspective` applies perspective correction.
 - **Masked lanes still compute values.** The fragment shader runs on all 8 lanes, including masked-out ones whose varyings are extrapolated beyond the triangle. SIMD shaders must be safe on such inputs. The engine's texture SIMD samplers clamp UVs, so they are.
 
 ## Raster command (`TriangleRasterCommandSimd`)
@@ -67,4 +67,4 @@ Any change to buffer layout, tile size or group alignment must preserve this.
 
 Blending and alpha behave differently on the two paths (see `buffers-and-colour.md`), and `rasterise_simd_matches_scalar` currently fails ([#21](https://github.com/costott/cpu_rasteriser/issues/21)).
 
-The SIMD perspective correction multiplies by `inv_w8.recip()`, and under AVX `wide`'s `f32x8::recip` is the hardware approximate reciprocal (`reciprocal_m256`), not a division. A flat colour therefore comes out of the SIMD path slightly below its exact value, by a relative error of the order of 2⁻¹²: the frame benchmarks measured an offset of 2⁻¹² on alpha 1.0, and their mean-colour tolerance allows for it (see `testing-and-benchmarks.md`). **Inferred:** nothing records whether the approximation is intended.
+The SIMD perspective correction multiplies by `inv_w8.recip()`, and under AVX `wide`'s `f32x8::recip` is the hardware approximate reciprocal (`reciprocal_m256`), not a division. A flat colour therefore comes out of the SIMD path slightly below its exact value, by a relative error of the order of 2⁻¹²: the frame benchmarks measured an offset of 2⁻¹² on alpha 1.0, and their mean-colour tolerance allows for it (see `testing-and-benchmarks.md`). This is why `rasterise_simd_matches_scalar` fails.
