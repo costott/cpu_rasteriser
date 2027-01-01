@@ -71,7 +71,12 @@ struct PhongFragmentShader;
 impl FragmentShader<PhongVaryings> for PhongFragmentShader {
     type Uniforms = PhongFragmentUniforms;
 
-    fn shade(&self, varyings: PhongVaryings, uniforms: &Self::Uniforms) -> Colour {
+    fn shade(
+        &self,
+        varyings: PhongVaryings,
+        _: Pixel,
+        uniforms: &Self::Uniforms,
+    ) -> Option<Colour> {
         let normal = varyings.normal.normalise();
 
         let view_dir = (uniforms.scene.camera.eye - varyings.world_position).normalise();
@@ -96,7 +101,7 @@ impl FragmentShader<PhongVaryings> for PhongFragmentShader {
 
         colour += uniforms.material.specular * uniforms.scene.light.colour * specular_strength;
 
-        colour
+        Some(colour)
     }
 }
 
@@ -138,7 +143,12 @@ struct CloudFragmentShader;
 impl FragmentShader<CloudVaryings> for CloudFragmentShader {
     type Uniforms = CloudFragmentUniforms;
 
-    fn shade(&self, varyings: CloudVaryings, uniforms: &Self::Uniforms) -> Colour {
+    fn shade(
+        &self,
+        varyings: CloudVaryings,
+        _: Pixel,
+        uniforms: &Self::Uniforms,
+    ) -> Option<Colour> {
         let uv = varyings.uv;
 
         // Very cheap procedural "clouds".
@@ -162,7 +172,7 @@ impl FragmentShader<CloudVaryings> for CloudFragmentShader {
 
         let cloud_colour = Colour::new(0.95, 0.97, 1.0, 1.0);
 
-        Colour::lerp(sky, cloud_colour, cloud * 0.75)
+        Some(Colour::lerp(sky, cloud_colour, cloud * 0.75))
     }
 }
 
@@ -202,7 +212,12 @@ struct ChromaticAberrationFragmentShader;
 impl FragmentShader<PostProcessVaryings> for ChromaticAberrationFragmentShader {
     type Uniforms = PostProcessFragmentUniforms;
 
-    fn shade(&self, varyings: PostProcessVaryings, uniforms: &Self::Uniforms) -> Colour {
+    fn shade(
+        &self,
+        varyings: PostProcessVaryings,
+        _: Pixel,
+        uniforms: &Self::Uniforms,
+    ) -> Option<Colour> {
         let uv = varyings.uv;
 
         // Sample the result of the previous passes.
@@ -217,12 +232,12 @@ impl FragmentShader<PostProcessVaryings> for ChromaticAberrationFragmentShader {
         let red = uniforms.texture.sample_linear_clamp(red_uv).r;
         let blue = uniforms.texture.sample_linear_clamp(blue_uv).b;
 
-        Colour {
+        Some(Colour {
             r: red,
             g: source.g,
             b: blue,
             a: source.a,
-        }
+        })
     }
 }
 
@@ -230,7 +245,12 @@ struct VignetteFragmentShader;
 impl FragmentShader<PostProcessVaryings> for VignetteFragmentShader {
     type Uniforms = PostProcessFragmentUniforms;
 
-    fn shade(&self, varyings: PostProcessVaryings, uniforms: &Self::Uniforms) -> Colour {
+    fn shade(
+        &self,
+        varyings: PostProcessVaryings,
+        _: Pixel,
+        uniforms: &Self::Uniforms,
+    ) -> Option<Colour> {
         let uv = varyings.uv;
 
         let source = uniforms.texture.sample_linear_clamp(uv);
@@ -240,7 +260,7 @@ impl FragmentShader<PostProcessVaryings> for VignetteFragmentShader {
 
         let vignette_strength = 1.0 - distance * 1.5;
 
-        source * vignette_strength
+        Some(source * vignette_strength)
     }
 }
 
@@ -251,13 +271,14 @@ impl FragmentShader<PostProcessVaryings> for GreyscaleFragmentShader {
     fn shade(
         &self,
         varyings: PostProcessVaryings,
+        _: Pixel,
         uniforms: &PostProcessFragmentUniforms,
-    ) -> Colour {
+    ) -> Option<Colour> {
         let colour = uniforms.texture.sample_linear_clamp(varyings.uv);
 
         let luminance = colour.r * 0.299 + colour.g * 0.587 + colour.b * 0.114;
 
-        Colour::new(luminance, luminance, luminance, colour.a)
+        Some(Colour::new(luminance, luminance, luminance, colour.a))
     }
 }
 
@@ -268,11 +289,17 @@ impl FragmentShader<PostProcessVaryings> for InvertFragmentShader {
     fn shade(
         &self,
         varyings: PostProcessVaryings,
+        _: Pixel,
         uniforms: &PostProcessFragmentUniforms,
-    ) -> Colour {
+    ) -> Option<Colour> {
         let colour = uniforms.texture.sample_linear_clamp(varyings.uv);
 
-        Colour::new(1.0 - colour.r, 1.0 - colour.g, 1.0 - colour.b, colour.a)
+        Some(Colour::new(
+            1.0 - colour.r,
+            1.0 - colour.g,
+            1.0 - colour.b,
+            colour.a,
+        ))
     }
 }
 
@@ -284,8 +311,9 @@ impl FragmentShader<PostProcessVaryings> for NaiveGaussianBlurFragmentShader {
     fn shade(
         &self,
         varyings: PostProcessVaryings,
+        _: Pixel,
         uniforms: &PostProcessFragmentUniforms,
-    ) -> Colour {
+    ) -> Option<Colour> {
         let uv = varyings.uv;
 
         let offsets = [
@@ -330,7 +358,7 @@ impl FragmentShader<PostProcessVaryings> for NaiveGaussianBlurFragmentShader {
             b += sample_colour.b * weight;
         }
 
-        Colour::new(r, g, b, 1.0)
+        Some(Colour::new(r, g, b, 1.0))
     }
 }
 
@@ -341,8 +369,9 @@ impl FragmentShader<PostProcessVaryings> for SobelEdgeDetectionFragmentShader {
     fn shade(
         &self,
         varyings: PostProcessVaryings,
+        _: Pixel,
         uniforms: &PostProcessFragmentUniforms,
-    ) -> Colour {
+    ) -> Option<Colour> {
         let uv = varyings.uv;
 
         let texel_size = Vec2::new(
@@ -383,7 +412,7 @@ impl FragmentShader<PostProcessVaryings> for SobelEdgeDetectionFragmentShader {
 
         let magnitude = magnitude.clamp(0.0, 1.0);
 
-        Colour::new(magnitude, magnitude, magnitude, 1.0)
+        Some(Colour::new(magnitude, magnitude, magnitude, 1.0))
     }
 }
 

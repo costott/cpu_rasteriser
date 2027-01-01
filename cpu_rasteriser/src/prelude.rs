@@ -15,7 +15,8 @@
 
 pub use crate::{
     BlendFactor, BlendOp, BlendState, Colour, ColourSimd, CullingMode, DepthState, DrawCall,
-    Extent, FragmentShader, FragmentShaderSimd, Interpolate, LoadOp, Mat4, ObjVertex, Pipeline,
-    PrimitiveMode, RenderPass, RenderPassDescriptor, RenderTarget, Renderer, SimdInterpolate,
-    SimdPipeline, Triangle3D, Vec2, Vec3, Vec3Simd, Vec4, VertexShader, Viewport,
+    Extent, FragmentShader, FragmentShaderSimd, Interpolate, LoadOp, MaskedColourSimd, Mat4,
+    ObjVertex, Pipeline, Pixel, PixelSimd, PrimitiveMode, RenderPass, RenderPassDescriptor,
+    RenderTarget, Renderer, SimdInterpolate, SimdPipeline, Triangle3D, Vec2, Vec3, Vec3Simd, Vec4,
+    VertexShader, Viewport,
 };

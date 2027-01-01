@@ -96,8 +96,8 @@ struct VertexColour;
 impl FragmentShader<Varyings> for VertexColour {
     type Uniforms = ();
 
-    fn shade(&self, varyings: Varyings, _: &()) -> Colour {
-        Colour::from(varyings.colour)
+    fn shade(&self, varyings: Varyings, _: Pixel, _: &()) -> Option<Colour> {
+        Some(Colour::from(varyings.colour))
     }
 }
 

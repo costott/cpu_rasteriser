@@ -46,8 +46,8 @@ struct BasicFragmentShader;
 impl FragmentShader<Varyings> for BasicFragmentShader {
     type Uniforms = FragmentUniforms;
 
-    fn shade(&self, varyings: Varyings, _uniforms: &Self::Uniforms) -> Colour {
-        varyings.colour.into()
+    fn shade(&self, varyings: Varyings, _: Pixel, _uniforms: &Self::Uniforms) -> Option<Colour> {
+        Some(varyings.colour.into())
     }
 }
 
@@ -55,10 +55,10 @@ struct GreyscaleFragmentShader;
 impl FragmentShader<Varyings> for GreyscaleFragmentShader {
     type Uniforms = FragmentUniforms;
 
-    fn shade(&self, varyings: Varyings, _uniforms: &Self::Uniforms) -> Colour {
+    fn shade(&self, varyings: Varyings, _: Pixel, _uniforms: &Self::Uniforms) -> Option<Colour> {
         let luma =
             0.2126 * varyings.colour.x + 0.7152 * varyings.colour.y + 0.0722 * varyings.colour.z;
-        Vec4::new(luma, luma, luma, varyings.colour.w).into()
+        Some(Vec4::new(luma, luma, luma, varyings.colour.w).into())
     }
 }
 

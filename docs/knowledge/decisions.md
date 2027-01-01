@@ -1,6 +1,7 @@
 ---
 sources:
   - cpu_rasteriser/src/renderer.rs
+  - cpu_rasteriser/src/graphics/fragment_shader.rs
   - cpu_rasteriser/src/lib.rs
   - cpu_rasteriser/src/colour.rs
   - cpu_rasteriser/src/framebuffer.rs
@@ -11,7 +12,7 @@ sources:
   - engine/src/loaders/obj.rs
   - engine/src/loaders/mtl.rs
   - README.md
-verified: b3b02d8
+verified: 0c8f181
 ---
 
 # Design decisions
@@ -28,6 +29,7 @@ Decisions whose reasoning isn't obvious from the current code. Each entry gives 
 - **Each draw owns its vertex uniforms,** and a queued draw call's lifetime is decoupled from the renderer (`cad6fe3`, `a8a78bb`). **Inferred:** this lets callers build uniforms per draw without keeping them borrowed for the whole pass.
 - **Rasteriser and engine are separate crates.** This mirrors graphics API versus engine separation; the rasteriser has no scene or asset concepts. *Evidence:* `5c64d3f`; README "Architecture".
 - **SIMD is a separate pipeline type, selected at compile time,** and `FragmentShaderSimd` is independent of `FragmentShader`. SIMD shaders don't have to provide a scalar version, and the API is explicit about which path runs. *Evidence:* README "SIMD Rendering"; trait docs.
+- **A fragment shader drops a fragment through what it returns** (`None`, or a lane left out of `MaskedColourSimd`'s mask), and is told which pixel it shades. This is the shape of `discard` and the fragment position on a GPU: one function decides both, and a choice that depends on a value used in shading, such as the alpha of a texture, computes it once. The price is `Some` or `into` in shaders that draw everything. A shader saves the cost of a dropped fragment by returning early; on the SIMD path it can only do so for a group that loses all its lanes. *Evidence:* the trait docs of `FragmentShader::shade` and `FragmentShaderSimd::shade_simd`.
 - **The SIMD depth variants are const-generic,** which removes per-group depth branches. *Evidence:* `rasterise_impl<TEST_DEPTH, WRITE_DEPTH>`. **Inferred:** the motivation was performance; no record of a measurement exists.
 - **The crate root is the public API.** All of `cpu_rasteriser`'s modules are private, and each public item is re-exported explicitly at the root, so the public surface is a deliberate list rather than a side effect of module visibility. The prelude repeats the list, minus `wide`, for glob import. The benches' internal types sit behind a default-off `internals` feature in a `#[doc(hidden)]` module, which keeps them out of the documented API. A feature was chosen over a `--cfg` flag because setting `RUSTFLAGS` overrides the workspace's `target-cpu=native`. *Evidence:* `cpu_rasteriser/src/lib.rs`; the `internals` feature in `cpu_rasteriser/Cargo.toml`.
 - **Benchmarks come in two tiers.** Microbenchmarks isolate one piece of the render path, so a regression points at its cause. Frame benchmarks time whole passes through the public API, because tiling and threading show only there, and they check their output so that a workload can't silently stop drawing. The raster commands have no microbenchmark: it would have to time a copy of them, which drifts from production, or call the real ones, and exposing those would make an unsound call reachable, since `RasterCommand::rasterise` is a safe function whose SIMD implementation needs buffers exactly `bounds` in size ([#69](https://github.com/costott/cpu_rasteriser/issues/69)). The frame benchmarks time the real commands instead. *Evidence:* `cpu_rasteriser/benches/`.

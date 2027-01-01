@@ -7,6 +7,7 @@
 ## Features
 
 - Strongly typed programmable shaders: implement `VertexShader` and `FragmentShader`, with your own vertex, uniform, and varying types
+- Fragment shaders see which pixel they shade, and can drop fragments to cut holes or to cross-fade meshes
 - Two pipelines: `Pipeline` shades one fragment at a time; `SimdPipeline` rasterises, depth tests, shades, and blends eight fragments at a time with a `FragmentShaderSimd`
 - `#[derive(Interpolate)]` and `#[derive(SimdInterpolate)]` for varying structs, generating the scalar and eight-lane interpolation code
 - Homogeneous clipping, back-face culling (`CullingMode`), and perspective-correct interpolation
@@ -43,8 +44,8 @@ struct FlatColour;
 impl FragmentShader<f32> for FlatColour {
     type Uniforms = Colour;
 
-    fn shade(&self, _: f32, colour: &Colour) -> Colour {
-        *colour
+    fn shade(&self, _: f32, _: Pixel, colour: &Colour) -> Option<Colour> {
+        Some(*colour)
     }
 }
 

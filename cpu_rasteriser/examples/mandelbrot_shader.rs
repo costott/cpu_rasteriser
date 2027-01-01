@@ -65,7 +65,7 @@ struct BasicFragmentShader;
 impl FragmentShader<Varyings> for BasicFragmentShader {
     type Uniforms = FragmentUniforms;
 
-    fn shade(&self, varyings: Varyings, uniforms: &Self::Uniforms) -> Colour {
+    fn shade(&self, varyings: Varyings, _: Pixel, uniforms: &Self::Uniforms) -> Option<Colour> {
         let aspect = WIDTH as f32 / HEIGHT as f32;
 
         let pixel_coord = varyings.world_position.xy();
@@ -77,7 +77,7 @@ impl FragmentShader<Varyings> for BasicFragmentShader {
         let iterations = mandelbrot_iterations(c, uniforms.max_iterations);
         let intensity = iterations as f32 / uniforms.max_iterations as f32;
 
-        Colour::new(intensity, intensity, intensity, 1.0)
+        Some(Colour::new(intensity, intensity, intensity, 1.0))
     }
 }
 

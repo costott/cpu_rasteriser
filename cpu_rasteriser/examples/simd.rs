@@ -46,7 +46,12 @@ impl FragmentShaderSimd<Varyings> for SimdFragmentShader {
     type Uniforms = FragmentUniforms;
 
     #[inline(always)]
-    fn shade_simd(&self, varyings: VaryingsSimd, _uniforms: &Self::Uniforms) -> ColourSimd {
+    fn shade_simd(
+        &self,
+        varyings: VaryingsSimd,
+        _: PixelSimd,
+        _uniforms: &Self::Uniforms,
+    ) -> MaskedColourSimd {
         let r = varyings.colour[0];
         let g = varyings.colour[1];
         let b = varyings.colour[2];
@@ -63,6 +68,7 @@ impl FragmentShaderSimd<Varyings> for SimdFragmentShader {
             b,
             a: f32x8::splat(1.0),
         }
+        .into()
     }
 }
 

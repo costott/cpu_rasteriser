@@ -244,11 +244,13 @@ trait VertexShader {
 trait FragmentShader<Varyings> {
     type Uniforms;
 
+    // `None` drops the fragment.
     fn shade(
         &self,
         varyings: Varyings,
+        pixel: Pixel,
         uniforms: &Self::Uniforms,
-    ) -> Colour;
+    ) -> Option<Colour>;
 }
 
 trait FragmentShaderSimd<Varyings>
@@ -257,11 +259,13 @@ where
 {
     type Uniforms;
 
+    // Eight colours, and a mask of the ones to draw.
     fn shade_simd(
         &self,
         varyings: Varyings::Simd,
+        pixels: PixelSimd,
         uniforms: &Self::Uniforms,
-    ) -> ColourSimd;
+    ) -> MaskedColourSimd;
 }
 ```
 

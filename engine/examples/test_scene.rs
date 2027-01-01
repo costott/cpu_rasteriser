@@ -55,7 +55,7 @@ struct PhongFragmentShader;
 impl FragmentShader<Varyings> for PhongFragmentShader {
     type Uniforms = FragmentUniforms;
 
-    fn shade(&self, varyings: Varyings, uniforms: &Self::Uniforms) -> Colour {
+    fn shade(&self, varyings: Varyings, _: Pixel, uniforms: &Self::Uniforms) -> Option<Colour> {
         let normal = varyings.normal.normalise();
         let mut colour = Colour::BLACK;
         let view_dir = (uniforms.scene.camera.eye - varyings.world_position).normalise();
@@ -77,7 +77,7 @@ impl FragmentShader<Varyings> for PhongFragmentShader {
             }
         }
 
-        colour
+        Some(colour)
     }
 }
 
