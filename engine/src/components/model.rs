@@ -173,8 +173,8 @@ impl<V: Clone> Model<V> {
     /// impl FragmentShader<f32> for FlatShader {
     ///     type Uniforms = Colour;
     ///
-    ///     fn shade(&self, _: f32, colour: &Colour) -> Colour {
-    ///         *colour
+    ///     fn shade(&self, _: f32, _: Pixel, colour: &Colour) -> Option<Colour> {
+    ///         Some(*colour)
     ///     }
     /// }
     ///
@@ -270,8 +270,8 @@ impl<V: Clone> Model<V> {
     /// impl FragmentShaderSimd<Varyings> for FlatShader {
     ///     type Uniforms = Colour;
     ///
-    ///     fn shade_simd(&self, _: VaryingsSimd, colour: &Colour) -> ColourSimd {
-    ///         ColourSimd::splat(*colour)
+    ///     fn shade_simd(&self, _: VaryingsSimd, _: PixelSimd, colour: &Colour) -> MaskedColourSimd {
+    ///         ColourSimd::splat(*colour).into()
     ///     }
     /// }
     ///

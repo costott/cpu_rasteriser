@@ -46,8 +46,13 @@ struct SceneFragmentShader;
 impl FragmentShader<SceneVaryings> for SceneFragmentShader {
     type Uniforms = ();
 
-    fn shade(&self, varyings: SceneVaryings, _uniforms: &Self::Uniforms) -> Colour {
-        varyings.colour.into()
+    fn shade(
+        &self,
+        varyings: SceneVaryings,
+        _: Pixel,
+        _uniforms: &Self::Uniforms,
+    ) -> Option<Colour> {
+        Some(varyings.colour.into())
     }
 }
 
@@ -78,7 +83,7 @@ struct CloudFragmentShader;
 impl FragmentShader<Vec2> for CloudFragmentShader {
     type Uniforms = CloudFragmentUniforms;
 
-    fn shade(&self, uv: Vec2, uniforms: &Self::Uniforms) -> Colour {
+    fn shade(&self, uv: Vec2, _: Pixel, uniforms: &Self::Uniforms) -> Option<Colour> {
         let mut p = uv;
 
         p.x *= uniforms.resolution.x / uniforms.resolution.y;
@@ -97,7 +102,7 @@ impl FragmentShader<Vec2> for CloudFragmentShader {
 
         let colour = sky * (1.0 - cloud) + cloud_colour * cloud;
 
-        colour.into()
+        Some(colour.into())
     }
 }
 

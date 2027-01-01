@@ -262,16 +262,21 @@ impl MandelbulbFragmentShader {
 impl FragmentShader<MandelbulbVaryings> for MandelbulbFragmentShader {
     type Uniforms = MandelbulbFragmentUniforms;
 
-    fn shade(&self, varyings: MandelbulbVaryings, uniforms: &Self::Uniforms) -> Colour {
+    fn shade(
+        &self,
+        varyings: MandelbulbVaryings,
+        _: Pixel,
+        uniforms: &Self::Uniforms,
+    ) -> Option<Colour> {
         let ray_origin = uniforms.camera_position;
 
         let ray_direction = (varyings.ray_point - ray_origin).normalise();
 
-        match Self::ray_march(ray_origin, ray_direction, uniforms) {
+        Some(match Self::ray_march(ray_origin, ray_direction, uniforms) {
             Some(position) => Self::shade_surface(position, ray_direction, uniforms),
 
             None => Self::shade_background(ray_direction),
-        }
+        })
     }
 }
 

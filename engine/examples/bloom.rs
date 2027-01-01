@@ -98,7 +98,12 @@ impl FragmentShaderSimd<PhongVaryings> for PhongFragmentShader {
     type Uniforms = PhongFragmentUniforms;
 
     #[inline(always)]
-    fn shade_simd(&self, varyings: PhongVaryingsSimd, uniforms: &Self::Uniforms) -> ColourSimd {
+    fn shade_simd(
+        &self,
+        varyings: PhongVaryingsSimd,
+        _: PixelSimd,
+        uniforms: &Self::Uniforms,
+    ) -> MaskedColourSimd {
         let normal =
             Vec3Simd::new(varyings.normal[0], varyings.normal[1], varyings.normal[2]).normalise();
 
@@ -167,6 +172,7 @@ impl FragmentShaderSimd<PhongVaryings> for PhongFragmentShader {
             b,
             a: f32x8::splat(1.0),
         }
+        .into()
     }
 }
 
@@ -210,8 +216,9 @@ impl FragmentShaderSimd<BackgroundVaryings> for BackgroundFragmentShader {
     fn shade_simd(
         &self,
         varyings: BackgroundVaryingsSimd,
+        _: PixelSimd,
         uniforms: &Self::Uniforms,
-    ) -> ColourSimd {
+    ) -> MaskedColourSimd {
         let uv = varyings.uv;
 
         let low = colour_splat(Colour::new(0.01, 0.025, 0.08, 1.0));
@@ -250,7 +257,7 @@ impl FragmentShaderSimd<BackgroundVaryings> for BackgroundFragmentShader {
         colour.g += f32x8::splat(3.5) * sun;
         colour.b += f32x8::splat(1.5) * sun;
 
-        colour
+        colour.into()
     }
 }
 
@@ -300,8 +307,9 @@ impl FragmentShaderSimd<PostProcessVaryings> for BrightPassFragmentShader {
     fn shade_simd(
         &self,
         varyings: PostProcessVaryingsSimd,
+        _: PixelSimd,
         uniforms: &Self::Uniforms,
-    ) -> ColourSimd {
+    ) -> MaskedColourSimd {
         let colour = uniforms.source.sample_linear_clamp_simd(varyings.uv);
 
         let brightness = colour.r * f32x8::splat(0.2126)
@@ -320,6 +328,7 @@ impl FragmentShaderSimd<PostProcessVaryings> for BrightPassFragmentShader {
             b: colour.b * contribution,
             a: colour.a * contribution,
         }
+        .into()
     }
 }
 
@@ -348,9 +357,10 @@ impl FragmentShaderSimd<PostProcessVaryings> for BloomScaleFragmentShader {
     fn shade_simd(
         &self,
         varyings: PostProcessVaryingsSimd,
+        _: PixelSimd,
         uniforms: &Self::Uniforms,
-    ) -> ColourSimd {
-        match uniforms.scale {
+    ) -> MaskedColourSimd {
+        (match uniforms.scale {
             BloomScale::Downsample => {
                 let texel_x = f32x8::splat(1.0 / uniforms.source.width() as f32);
 
@@ -385,7 +395,8 @@ impl FragmentShaderSimd<PostProcessVaryings> for BloomScaleFragmentShader {
             }
 
             BloomScale::Upsample => uniforms.source.sample_linear_clamp_simd(varyings.uv),
-        }
+        })
+        .into()
     }
 }
 
@@ -410,8 +421,9 @@ impl FragmentShaderSimd<PostProcessVaryings> for BloomCompositeFragmentShader {
     fn shade_simd(
         &self,
         varyings: PostProcessVaryingsSimd,
+        _: PixelSimd,
         uniforms: &Self::Uniforms,
-    ) -> ColourSimd {
+    ) -> MaskedColourSimd {
         let scene = uniforms.scene.sample_linear_clamp_simd(varyings.uv);
 
         let bloom = uniforms.bloom.sample_linear_clamp_simd(varyings.uv);
@@ -448,6 +460,7 @@ impl FragmentShaderSimd<PostProcessVaryings> for BloomCompositeFragmentShader {
 
             a: mapped.a,
         }
+        .into()
     }
 }
 

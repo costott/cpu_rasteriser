@@ -45,8 +45,8 @@ use crate::prelude::*;
 /// impl FragmentShader<f32> for FlatColour {
 ///     type Uniforms = Colour;
 ///
-///     fn shade(&self, _: f32, colour: &Colour) -> Colour {
-///         *colour
+///     fn shade(&self, _: f32, _: Pixel, colour: &Colour) -> Option<Colour> {
+///         Some(*colour)
 ///     }
 /// }
 ///
@@ -594,8 +594,8 @@ pub enum LoadOp<T> {
 /// # struct FlatColour;
 /// # impl FragmentShader<f32> for FlatColour {
 /// #     type Uniforms = Colour;
-/// #     fn shade(&self, _: f32, colour: &Colour) -> Colour {
-/// #         *colour
+/// #     fn shade(&self, _: f32, _: Pixel, colour: &Colour) -> Option<Colour> {
+/// #         Some(*colour)
 /// #     }
 /// # }
 /// let pipeline = Pipeline::new(PassThrough, FlatColour)
@@ -744,9 +744,9 @@ where
 /// impl FragmentShaderSimd<Varyings> for Greyscale {
 ///     type Uniforms = ();
 ///
-///     fn shade_simd(&self, varyings: VaryingsSimd, _: &()) -> ColourSimd {
+///     fn shade_simd(&self, varyings: VaryingsSimd, _: PixelSimd, _: &()) -> MaskedColourSimd {
 ///         let brightness = varyings.brightness;
-///         ColourSimd { r: brightness, g: brightness, b: brightness, a: f32x8::splat(1.0) }
+///         ColourSimd { r: brightness, g: brightness, b: brightness, a: f32x8::splat(1.0) }.into()
 ///     }
 /// }
 ///
@@ -913,8 +913,8 @@ struct PipelineState {
 /// # struct FlatColour;
 /// # impl FragmentShader<f32> for FlatColour {
 /// #     type Uniforms = Colour;
-/// #     fn shade(&self, _: f32, colour: &Colour) -> Colour {
-/// #         *colour
+/// #     fn shade(&self, _: f32, _: Pixel, colour: &Colour) -> Option<Colour> {
+/// #         Some(*colour)
 /// #     }
 /// # }
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -987,8 +987,8 @@ pub enum CullingMode {
 /// # struct FlatColour;
 /// # impl FragmentShader<f32> for FlatColour {
 /// #     type Uniforms = Colour;
-/// #     fn shade(&self, _: f32, colour: &Colour) -> Colour {
-/// #         *colour
+/// #     fn shade(&self, _: f32, _: Pixel, colour: &Colour) -> Option<Colour> {
+/// #         Some(*colour)
 /// #     }
 /// # }
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1053,7 +1053,8 @@ impl DepthState {
         write_enabled: false,
     };
 
-    /// Writes depth without testing it, so every fragment is drawn and records its depth.
+    /// Writes depth without testing it, so every fragment that the shader doesn't drop is drawn
+    /// and records its depth.
     pub const WRITE_ONLY: DepthState = DepthState {
         test_enabled: false,
         write_enabled: true,
@@ -1245,8 +1246,8 @@ pub enum BlendOp {
 /// # struct FlatColour;
 /// # impl FragmentShader<f32> for FlatColour {
 /// #     type Uniforms = Colour;
-/// #     fn shade(&self, _: f32, colour: &Colour) -> Colour {
-/// #         *colour
+/// #     fn shade(&self, _: f32, _: Pixel, colour: &Colour) -> Option<Colour> {
+/// #         Some(*colour)
 /// #     }
 /// # }
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1488,8 +1489,8 @@ impl BlendState {
 /// # struct FlatColour;
 /// # impl FragmentShader<f32> for FlatColour {
 /// #     type Uniforms = Colour;
-/// #     fn shade(&self, _: f32, colour: &Colour) -> Colour {
-/// #         *colour
+/// #     fn shade(&self, _: f32, _: Pixel, colour: &Colour) -> Option<Colour> {
+/// #         Some(*colour)
 /// #     }
 /// # }
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1569,8 +1570,8 @@ impl<'renderer, 'pass> RenderPass<'renderer, 'pass> {
     /// impl FragmentShader<f32> for FlatColour {
     ///     type Uniforms = Colour;
     ///
-    ///     fn shade(&self, _: f32, colour: &Colour) -> Colour {
-    ///         *colour
+    ///     fn shade(&self, _: f32, _: Pixel, colour: &Colour) -> Option<Colour> {
+    ///         Some(*colour)
     ///     }
     /// }
     ///
@@ -1664,8 +1665,8 @@ impl<'renderer, 'pass> RenderPass<'renderer, 'pass> {
     /// impl FragmentShaderSimd<Varyings> for FlatColour {
     ///     type Uniforms = Colour;
     ///
-    ///     fn shade_simd(&self, _: VaryingsSimd, colour: &Colour) -> ColourSimd {
-    ///         ColourSimd::splat(*colour)
+    ///     fn shade_simd(&self, _: VaryingsSimd, _: PixelSimd, colour: &Colour) -> MaskedColourSimd {
+    ///         ColourSimd::splat(*colour).into()
     ///     }
     /// }
     ///
@@ -1976,6 +1977,7 @@ where
         bounds: Rect,
     ) {
         self.triangle.rasterise_segment(bounds, |mut fragment| {
+            let (x, y) = (fragment.position.x as i32, fragment.position.y as i32);
             fragment.position.x -= bounds.min_x as f32;
             fragment.position.y -= bounds.min_y as f32;
 
@@ -1989,7 +1991,12 @@ where
                 }
             }
 
-            let src = self.shader.shade(fragment.varyings, self.uniforms.as_ref());
+            let Some(src) =
+                self.shader
+                    .shade(fragment.varyings, Pixel::new(x, y), self.uniforms.as_ref())
+            else {
+                return;
+            };
             let dst = framebuffer
                 .get_pixel(fragment.position)
                 .unwrap_or(Colour::BLACK);
@@ -2116,6 +2123,17 @@ where
                     return;
                 }
 
+                let shaded = self.shader.shade_simd(
+                    fragment_simd.varyings,
+                    PixelSimd::new(fragment_simd.x_start, fragment_simd.y),
+                    self.uniforms.as_ref(),
+                );
+                let pass = pass & shaded.mask();
+
+                if !pass.any() {
+                    return;
+                }
+
                 let mask = pass.to_bitmask();
 
                 let base = framebuffer.index_unchecked(
@@ -2123,9 +2141,7 @@ where
                     (fragment_simd.y - bounds.min_y) as usize,
                 );
 
-                let src = self
-                    .shader
-                    .shade_simd(fragment_simd.varyings, self.uniforms.as_ref());
+                let src = shaded.colour();
 
                 let colour = if let Some(blend_state) = self.blend_state {
                     // SAFETY: `base` is an in-bounds pixel, as for the depth test.
@@ -2503,8 +2519,8 @@ mod tests {
     impl FragmentShader<f32> for WhiteFragmentShader {
         type Uniforms = ();
 
-        fn shade(&self, _: f32, _: &()) -> Colour {
-            Colour::WHITE
+        fn shade(&self, _: f32, _: Pixel, _: &()) -> Option<Colour> {
+            Some(Colour::WHITE)
         }
     }
 
@@ -2528,9 +2544,155 @@ mod tests {
     impl FragmentShaderSimd<SimdVaryings> for WhiteFragmentShaderSimd {
         type Uniforms = ();
 
-        fn shade_simd(&self, _: <SimdVaryings as SimdInterpolate>::Simd, _: &()) -> ColourSimd {
-            ColourSimd::splat(Colour::WHITE)
+        fn shade_simd(
+            &self,
+            _: <SimdVaryings as SimdInterpolate>::Simd,
+            _: PixelSimd,
+            _: &(),
+        ) -> MaskedColourSimd {
+            ColourSimd::splat(Colour::WHITE).into()
         }
+    }
+
+    /// One pixel in three, in a pattern that doesn't repeat from tile to tile.
+    fn is_kept(x: i32, y: i32) -> bool {
+        (x + 2 * y) % 3 == 0
+    }
+
+    /// Red where [`is_kept`], and nothing elsewhere.
+    struct DitheredRed;
+
+    impl FragmentShader<f32> for DitheredRed {
+        type Uniforms = ();
+
+        fn shade(&self, _: f32, pixel: Pixel, _: &()) -> Option<Colour> {
+            is_kept(pixel.x, pixel.y).then_some(Colour::RED)
+        }
+    }
+
+    impl FragmentShaderSimd<SimdVaryings> for DitheredRed {
+        type Uniforms = ();
+
+        fn shade_simd(
+            &self,
+            _: <SimdVaryings as SimdInterpolate>::Simd,
+            pixels: PixelSimd,
+            _: &(),
+        ) -> MaskedColourSimd {
+            let kept = std::array::from_fn(|lane| {
+                f32::from(u8::from(is_kept(pixels.x + lane as i32, pixels.y)))
+            });
+
+            ColourSimd::splat(Colour::RED).masked(f32x8::new(kept).simd_gt(f32x8::ZERO))
+        }
+    }
+
+    /// A triangle over the whole viewport at a depth.
+    fn cover(depth: f32) -> [Vec4; 3] {
+        [(-1.0, -1.0), (3.0, -1.0), (-1.0, 3.0)].map(|(x, y)| Vec4::new(x, y, depth, 1.0))
+    }
+
+    /// A cleared target wider and higher than a tile, so that a position within a tile would show.
+    fn wide_target() -> RenderTarget {
+        RenderTarget::new(Extent::new(140, 70)).with_depth()
+    }
+
+    fn cleared_pass<'r, 't>(
+        renderer: &'r mut Renderer,
+        target: &'t mut RenderTarget,
+    ) -> RenderPass<'r, 't> {
+        let extent = target.extent();
+        renderer.begin_render_pass(
+            target,
+            RenderPassDescriptor {
+                viewport: Viewport::full(&extent),
+                colour_load_op: LoadOp::Clear(Colour::BLACK),
+                depth_load_op: Some(LoadOp::Clear(1.0)),
+            },
+        )
+    }
+
+    fn draw_of(vertices: &[Vec4; 3]) -> DrawCall<'_, Vec4, ()> {
+        DrawCall::new(vertices, &[0, 1, 2], PrimitiveMode::TRIANGLES, ())
+    }
+
+    /// Checks the result of drawing a near red surface, then a white one behind it: the near one
+    /// holds the pixels that it keeps, and the far one all the others.
+    fn assert_red_only_where_kept(target: &RenderTarget) {
+        let width = target.extent().width;
+        for (i, pixel) in target.pixels().into_iter().enumerate() {
+            let (x, y) = ((i % width) as i32, (i / width) as i32);
+            let expected = if is_kept(x, y) {
+                Colour::RED
+            } else {
+                Colour::WHITE
+            };
+            assert_eq!(pixel, expected, "at {x}, {y}");
+        }
+    }
+
+    #[test]
+    fn a_pipeline_draws_only_the_fragments_its_shader_keeps() {
+        let near = Pipeline::new(PassThroughVertexShader, DitheredRed)
+            .with_depth_state(DepthState::DEFAULT);
+        let far = Pipeline::new(PassThroughVertexShader, WhiteFragmentShader)
+            .with_depth_state(DepthState::DEFAULT);
+        let (front, behind) = (cover(0.0), cover(0.5));
+        let mut renderer = Renderer::new().unwrap();
+        let mut target = wide_target();
+
+        let mut pass = cleared_pass(&mut renderer, &mut target);
+        pass.draw(&near, draw_of(&front), ());
+        pass.draw(&far, draw_of(&behind), ());
+        pass.finish();
+
+        assert_red_only_where_kept(&target);
+    }
+
+    #[test]
+    fn a_simd_pipeline_draws_only_the_fragments_its_shader_keeps() {
+        let near = SimdPipeline::new(SimdVaryingsVertexShader, DitheredRed)
+            .with_depth_state(DepthState::DEFAULT);
+        let far = Pipeline::new(PassThroughVertexShader, WhiteFragmentShader)
+            .with_depth_state(DepthState::DEFAULT);
+        let (front, behind) = (cover(0.0), cover(0.5));
+        let mut renderer = Renderer::new().unwrap();
+        let mut target = wide_target();
+
+        let mut pass = cleared_pass(&mut renderer, &mut target);
+        pass.draw_simd(&near, draw_of(&front), ());
+        pass.draw(&far, draw_of(&behind), ());
+        pass.finish();
+
+        assert_red_only_where_kept(&target);
+    }
+
+    /// The returned mask only takes away from what the triangle covers and the depth test passes.
+    #[test]
+    fn a_simd_pipeline_drops_within_a_triangle_as_a_scalar_one_does() {
+        let slanted =
+            |corners: [(f32, f32); 3], depth| corners.map(|(x, y)| Vec4::new(x, y, depth, 1.0));
+        let near = slanted([(-0.6, 0.9), (-0.1, -0.9), (0.4, 0.6)], 0.0);
+        let far = slanted([(-0.8, -0.7), (0.9, -0.2), (-0.3, 0.8)], 0.5);
+        let white = Pipeline::new(PassThroughVertexShader, WhiteFragmentShader)
+            .with_depth_state(DepthState::DEFAULT);
+        let scalar = Pipeline::new(PassThroughVertexShader, DitheredRed)
+            .with_depth_state(DepthState::DEFAULT);
+        let simd = SimdPipeline::new(SimdVaryingsVertexShader, DitheredRed)
+            .with_depth_state(DepthState::DEFAULT);
+        let mut renderer = Renderer::new().unwrap();
+        let (mut expected, mut target) = (wide_target(), wide_target());
+
+        let mut pass = cleared_pass(&mut renderer, &mut expected);
+        pass.draw(&white, draw_of(&near), ());
+        pass.draw(&scalar, draw_of(&far), ());
+        pass.finish();
+        let mut pass = cleared_pass(&mut renderer, &mut target);
+        pass.draw(&white, draw_of(&near), ());
+        pass.draw_simd(&simd, draw_of(&far), ());
+        pass.finish();
+
+        assert!(target.pixels() == expected.pixels());
     }
 
     fn no_depth_buffer_pass<'r, 't>(

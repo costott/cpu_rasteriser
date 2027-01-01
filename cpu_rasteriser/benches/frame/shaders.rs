@@ -33,15 +33,15 @@ pub(crate) struct VertexColour;
 impl FragmentShader<Varyings> for VertexColour {
     type Uniforms = ();
 
-    fn shade(&self, varyings: Varyings, _: &()) -> Colour {
-        Colour::from(varyings.colour)
+    fn shade(&self, varyings: Varyings, _: Pixel, _: &()) -> Option<Colour> {
+        Some(Colour::from(varyings.colour))
     }
 }
 impl FragmentShaderSimd<Varyings> for VertexColour {
     type Uniforms = ();
 
-    fn shade_simd(&self, varyings: VaryingsSimd, _: &()) -> ColourSimd {
+    fn shade_simd(&self, varyings: VaryingsSimd, _: PixelSimd, _: &()) -> MaskedColourSimd {
         let [r, g, b, a] = varyings.colour;
-        ColourSimd { r, g, b, a }
+        ColourSimd { r, g, b, a }.into()
     }
 }

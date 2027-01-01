@@ -109,8 +109,13 @@ struct GouraudFragmentShader;
 impl FragmentShader<GouraudVaryings> for GouraudFragmentShader {
     type Uniforms = GouraudFragmentUniforms;
 
-    fn shade(&self, varyings: GouraudVaryings, _uniforms: &Self::Uniforms) -> Colour {
-        varyings.colour.into()
+    fn shade(
+        &self,
+        varyings: GouraudVaryings,
+        _: Pixel,
+        _uniforms: &Self::Uniforms,
+    ) -> Option<Colour> {
+        Some(varyings.colour.into())
     }
 }
 
@@ -129,7 +134,12 @@ struct PhongFragmentShader;
 impl FragmentShader<PhongVaryings> for PhongFragmentShader {
     type Uniforms = PhongFragmentUniforms;
 
-    fn shade(&self, varyings: PhongVaryings, uniforms: &Self::Uniforms) -> Colour {
+    fn shade(
+        &self,
+        varyings: PhongVaryings,
+        _: Pixel,
+        uniforms: &Self::Uniforms,
+    ) -> Option<Colour> {
         let normal = varyings.normal.normalise();
 
         let mut colour = Colour::BLACK;
@@ -158,7 +168,7 @@ impl FragmentShader<PhongVaryings> for PhongFragmentShader {
             }
         }
 
-        colour
+        Some(colour)
     }
 }
 

@@ -11,7 +11,9 @@ pub use wide;
 
 pub use crate::colour::{Colour, ColourSimd};
 pub use crate::extent::Extent;
-pub use crate::graphics::fragment_shader::{FragmentShader, FragmentShaderSimd};
+pub use crate::graphics::fragment_shader::{
+    FragmentShader, FragmentShaderSimd, MaskedColourSimd, Pixel, PixelSimd,
+};
 pub use crate::graphics::interpolate::{Interpolate, SimdInterpolate};
 pub use crate::graphics::triangle::Triangle3D;
 pub use crate::graphics::vertex::ObjVertex;

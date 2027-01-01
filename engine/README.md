@@ -74,8 +74,8 @@ struct ColourFragmentShader;
 impl FragmentShader<Varyings> for ColourFragmentShader {
     type Uniforms = ();
 
-    fn shade(&self, varyings: Varyings, _uniforms: &()) -> Colour {
-        varyings.colour.into()
+    fn shade(&self, varyings: Varyings, _: Pixel, _uniforms: &()) -> Option<Colour> {
+        Some(varyings.colour.into())
     }
 }
 

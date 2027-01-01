@@ -50,8 +50,8 @@ struct SolidColourFragmentShader;
 impl FragmentShader<Varyings> for SolidColourFragmentShader {
     type Uniforms = FragmentUniforms;
 
-    fn shade(&self, _varyings: Varyings, uniforms: &Self::Uniforms) -> Colour {
-        uniforms.colour
+    fn shade(&self, _varyings: Varyings, _: Pixel, uniforms: &Self::Uniforms) -> Option<Colour> {
+        Some(uniforms.colour)
     }
 }
 

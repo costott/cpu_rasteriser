@@ -14,7 +14,7 @@ sources:
   - .cargo/config.toml
   - rasteriser_macros/src/lib.rs
   - engine/src/components/texture.rs
-verified: 68deb20
+verified: 0c8f181
 ---
 
 # SIMD path
@@ -41,7 +41,7 @@ The path is selected at compile time per draw. `SimdPipeline` plus `RenderPass::
 `rasterise_impl` is monomorphised over const generics `<TEST_DEPTH, WRITE_DEPTH>`, dispatched once per command from `DepthState`. This removes the per-group depth branches. Per group:
 
 1. **Depth test:** an unaligned 8-wide depth load, `pass = mask & (depth < stored)`. If no lane passes, the group stops here.
-2. **Shading:** `shade_simd` runs.
+2. **Shading:** `shade_simd` runs, and its mask narrows `pass`, so that the colour and depth writes below leave a dropped lane alone. If no lane is left, the group stops here.
 3. **Blending (optional):** an 8-wide colour load, then `BlendState::apply_simd`.
 4. **Colour write:** one scalar store per passing lane, `set_pixel_index_unchecked`. The framebuffer is an array of `Colour` structs (AoS), so there is no vector store.
 5. **Depth write:** `set8_unchecked_with_mask` performs a read-select-write over all 8 slots.
